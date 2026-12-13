@@ -2,7 +2,7 @@
 /*
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Copyright (C) 2021-2026  sirpdboy  <herboy2008@gmail.com> https://github.com/sirpdboy/luci-app-lucky 
+ * Copyright (C) 2021-2026  sirpdboy  <herboy2008@gmail.com> https://github.com/sirpdboy/luci-app-lucky
  */
 
 'use strict';
@@ -41,49 +41,15 @@ function readConf(cmd) {
 	}
 }
 
-const methods = {
-	set_ConfInfo: {
-		args: { key: 'key', value: 'value' },
-		call: function(req) {
-			if (!access('/usr/bin/lucky'))
-				return { status: 255, error: 'lucky not found' };
-
-			if (!req.args?.key)
-				return { status: 255, error: 'missing key parameter' };
-
-			const key = shellquote(req.args.key);
-			const configPath = shellquote(getConfigDir());
-			let exit_code = 255;
-			
-			if (req.args.value !== null && req.args.value !== undefined) {
-				const value = shellquote(req.args.value);
-				exit_code = system(`/usr/bin/lucky -setconf -key ${key} -value ${value} -cd ${configPath}`);
-			} else {
-				// No value supplied: only pass the key
-				exit_code = system(`/usr/bin/lucky -setconf -key ${key} -cd ${configPath}`);
+return {
+	'luci.lucky': {
+		get_Info: {
+			call: function() {
+				if (!access('/usr/bin/lucky'))
+					return { Info: {}, error: 'lucky not found' };
+				const r = readConf('-info');
+				return r.ok ? { Info: r.data } : { Info: {}, error: r.error };
 			}
-
-			return { status: exit_code };
-		}
-	},
-
-	get_baseInfo: {
-		call: function() {
-			if (!access('/usr/bin/lucky'))
-				return { ConfInfo: {}, error: 'lucky not found' };
-			const r = readConf('-baseConfInfo');
-			return r.ok ? { ConfInfo: r.data } : { ConfInfo: {}, error: r.error };
-		}
-	},
-
-	get_Info: {
-		call: function() {
-			if (!access('/usr/bin/lucky'))
-				return { Info: {}, error: 'lucky not found' };
-			const r = readConf('-info');
-			return r.ok ? { Info: r.data } : { Info: {}, error: r.error };
 		}
 	}
 };
-
-return { 'luci.lucky': methods };

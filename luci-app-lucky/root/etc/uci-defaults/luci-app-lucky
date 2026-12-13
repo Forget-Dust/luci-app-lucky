@@ -20,11 +20,9 @@ EOF
 }
 
 # v2 uses /etc/lucky, v3 defaults to /etc/lucky.daji.
-# Check BOTH paths before linking so neither side is assumed:
-#   - /etc/lucky must be a usable directory (drop a broken symlink first)
-#   - /etc/lucky.daji: keep an existing good link or user data, fix a broken
-#     link, and only create the link when both sides are safe.
-# Keep this function in sync with init_confdir() in /etc/init.d/lucky.
+# /etc/lucky must be a usable directory; keep a good link or user data at
+# /etc/lucky.daji and only create the link when both sides are safe.
+# Keep this function in sync with check_confdir_link() in /etc/init.d/lucky.
 check_confdir_link() {
 	local src=/etc/lucky dst=/etc/lucky.daji
 

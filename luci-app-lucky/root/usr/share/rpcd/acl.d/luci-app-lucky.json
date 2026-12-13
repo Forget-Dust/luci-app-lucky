@@ -1,6 +1,6 @@
 {
     "luci-app-lucky": {
-	"description": "Grant UCI access for luci-app-lucky",
+        "description": "Grant UCI access for luci-app-lucky",
         "read": {
             "uci": [ "lucky" ],
             "file": {
@@ -8,21 +8,13 @@
                 "/usr/bin/lucky": [ "exec" ],
                 "/bin/pidof": [ "exec" ],
                 "/bin/ps": [ "exec" ]
-      	    },
+            },
             "ubus": {
-                "rc": [ "*" ],
-                "service": ["list"],
                 "luci.lucky": [ "*" ]
             }
         },
         "write": {
-            "ubus": {
-                "luci.lucky": [ "*" ]
-            },
-            "file": {
-                "/etc/lucky/*.lkcf": ["write"]
-	    },
-            "uci": ["lucky"]
+            "uci": [ "lucky" ]
         }
     }
 }

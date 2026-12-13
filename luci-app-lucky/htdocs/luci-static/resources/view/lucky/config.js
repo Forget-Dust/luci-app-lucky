@@ -1,4 +1,4 @@
-//   Copyright (C) 2021-2026 sirpdboy herboy2008@gmail.com https://github.com/sirpdboy/luci-app-lucky 
+//   Copyright (C) 2021-2026 sirpdboy herboy2008@gmail.com https://github.com/sirpdboy/luci-app-lucky
 
 'use strict';
 'require form';
@@ -26,34 +26,29 @@ const zh = {
     'SUCCESS:': '执行完成：',
     'ResetUser': '重置用户密码',
     'Reset account and password to initial values': '重置帐号和密码为初始值',
-    'Set an installation access path, eg:sirpdboy': '设置一个安装访问路径，如:sirpdboy'
+    'Set an installation access path, eg:sirpdboy': '设置一个安装访问路径，如:sirpdboy',
+    'Version': '版本',
+    'Restart': '重启',
+    'Stop': '停止'
 };
 const _ = (s) => zh[s] || s;
 
 async function checkProcess() {
     try {
-        const pidofRes = await fs.exec('/bin/pidof', ['lucky']);
-        if (pidofRes.code === 0) {
-            return {
-                running: true,
-                pid: pidofRes.stdout.trim()
-            };
-        }
-    } catch (err) {
-    }
+        const res = await fs.exec('/bin/pidof', ['lucky']);
+        if (res.code === 0)
+            return { running: true, pid: res.stdout.trim() };
+    } catch (err) { }
     try {
-        const psRes = await fs.exec('/bin/ps', ['-C', 'lucky', '-o', 'pid=']);
-        const pid = psRes.stdout.trim();
-        return {
-            running: pid !== '',
-            pid: pid || null
-        };
+        const res = await fs.exec('/bin/ps', ['-C', 'lucky', '-o', 'pid=']);
+        const pid = res.stdout.trim();
+        return { running: pid !== '', pid: pid || null };
     } catch (err) {
         return { running: false, pid: null };
     }
 }
 
-const getLuckyConfig = rpc.declare({
+const getLuckyInfo = rpc.declare({
     object: 'luci.lucky',
     method: 'get_Info',
     expect: { 'Info': {} }
@@ -61,52 +56,65 @@ const getLuckyConfig = rpc.declare({
 
 function getServiceStatus() {
     return L.resolveDefault(checkProcess(), {}).then(function(res) {
-        let isRunning = false;
-        try {
-            if (res && res.running) {
-                isRunning = true;
-            }
-        } catch (e) { 
-            console.error('Service status error:', e);
-        }
-        return isRunning;
-    }).catch(function(error) {
-        console.error('Service status check failed:', error);
-        return false;
+        return { running: !!(res && res.running), pid: (res && res.pid) || null };
+    }).catch(function(err) {
+        console.error('Service status check failed:', err);
+        return { running: false, pid: null };
     });
 }
 
 function loadLuckyVer() {
-    return L.resolveDefault(getLuckyConfig(), {}).then(function(result) {
-        // console.debug('loadLuckyVer');
-        return result.Version || 'Unknown';
+    return L.resolveDefault(getLuckyInfo(), {}).then(function(res) {
+        return res.Version || 'Unknown';
     });
 }
 
-function renderStatus(isRunning, webport, safe_url, version) {
-    let statusText = isRunning ? _('RUNNING') : _('NOT RUNNING');
-    let color = isRunning ? 'green' : 'red';
-    let icon = isRunning ? '✓' : '✗';
+function renderStatus(info, webport, safe_url, version) {
+    const isRunning = info && info.running;
+    const pid = info && info.pid;
+    const color = isRunning ? 'green' : 'red';
+    const icon = isRunning ? '✓' : '✗';
+    const statusText = isRunning ? _('RUNNING') : _('NOT RUNNING');
     let html = String.format(
-        '<em><span style="color:%s">%s <strong>%s %s - %s</strong></span></em>',
-        color, icon, _('Lucky'), version, statusText
+        '<em><span style="color:%s">%s <strong>%s - %s %s - %s</strong></span></em>',
+        color, icon, _('Lucky'), _('Version'), version, statusText
     );
 
+    if (isRunning && pid)
+        html += String.format('<em> - <strong>PID: %s</strong></em>', pid);
+
     if (isRunning) {
-        let buttonUrl = String.format('http://%s:%s/', window.location.hostname, webport);
-        
-        if (safe_url && safe_url.trim() !== '') {
-            buttonUrl = String.format('%s%s/', buttonUrl, safe_url);
-        }
-        
+        let url = String.format('http://%s:%s/', window.location.hostname, webport);
+        if (safe_url && safe_url.trim() !== '')
+            url += safe_url.trim().replace(/^\/+/, '') + '/';
         html += String.format(
             '<input class="cbi-button cbi-button-reload" type="button" style="margin-left: 20px" value="%s" onclick="window.open(\'%s\')">',
-            _('Open Web Interface'), 
-            buttonUrl
+            _('Open Web Interface'), url
         );
     }
-    
+
+    html += String.format(
+        '<input class="cbi-button cbi-button-apply" type="button" style="margin-left: 20px" data-action="restart" value="%s">',
+        _('Restart')
+    );
+    html += String.format(
+        '<input class="cbi-button cbi-button-remove" type="button" style="margin-left: 8px" data-action="stop" value="%s"%s>',
+        _('Stop'), isRunning ? '' : ' disabled'
+    );
     return html;
+}
+
+function refreshStatus(webport, safe_url) {
+    return Promise.all([
+        L.resolveDefault(getServiceStatus()),
+        L.resolveDefault(loadLuckyVer())
+    ]).then(function(res) {
+        var view = document.getElementById('service_status');
+        if (view)
+            view.innerHTML = renderStatus(res[0], webport, safe_url, res[1]);
+    }).catch(function(err) {
+        console.error('Poll error:', err);
+    });
 }
 
 return view.extend({
@@ -114,67 +122,56 @@ return view.extend({
         return uci.load('lucky');
     },
 
-    handleResetUser: async function () {
-    try {
-        // 检查文件权限
-        const stat = await fs.stat('/usr/bin/lucky');
-        const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
-        const result = await fs.exec('/usr/bin/lucky', ['-rResetUser', '-cd', configdir]);
-        if (result.code === 0) {
-            alert(_('SUCCESS:') + '\n' + _('Username and password reset successfully to 666'));
-        } 
-    } catch (error) { }
+    handleResetUser: async function() {
+        try {
+            const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
+            const res = await fs.exec('/usr/bin/lucky', ['-rResetUser', '-cd', configdir]);
+            if (res.code === 0)
+                alert(_('SUCCESS:') + '\n' + _('Username and password reset successfully to 666'));
+        } catch (err) { }
     },
+
     render: function() {
         let m, s, o;
-        let webport = uci.get('lucky', 'lucky', 'port') || '16601';
-        let safeurl = uci.get('lucky', 'lucky', 'safe') || '';
-        
+        const webport = uci.get('lucky', 'lucky', 'port') || '16601';
+        const safeurl = uci.get('lucky', 'lucky', 'safe') || '';
+        const refresh = function() { return refreshStatus(webport, safeurl); };
+        const handleAction = function(ev) {
+            const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
+            if (action !== 'restart' && action !== 'stop')
+                return;
+            ev.target.disabled = true;
+            fs.exec('/etc/init.d/lucky', [action]).then(refresh).catch(function(err) {
+                console.error('Lucky action failed:', err);
+                refresh();
+            });
+        };
+
         m = new form.Map('lucky', _('Lucky'),
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
-        // 状态显示部分
         s = m.section(form.TypedSection);
         s.anonymous = true;
         s.addremove = false;
-
         s.render = function() {
-            poll.add(function() {
-                return Promise.all([
-                    L.resolveDefault(getServiceStatus()),
-                    L.resolveDefault(loadLuckyVer())
-                ]).then(function(results) {
-                    const [isRunning, version] = results;
-                    var view = document.getElementById('service_status');
-                    if (view) {
-                        view.innerHTML = renderStatus(isRunning, webport, safeurl, version);
-                    }
-                }).catch(function(error) {
-                    console.error('Poll error:', error);
-                });
-            }, 5); // 添加轮询间隔5秒
-            
-            return E('div', { class: 'cbi-section', id: 'status_bar' }, [
-                E('div', { id: 'service_status' }, 
-                    E('p', {}, _('Collecting data...'))
-                ),
-		E('div', { 'style': 'text-align: right; font-style: italic;' }, [
+            poll.add(refresh, 5);
+            const bar = E('div', { class: 'cbi-section', id: 'status_bar' }, [
+                E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
+                E('div', { 'style': 'text-align: right; font-style: italic;' },
                     E('span', {}, [
                         _('© github '),
-                        E('a', { 
-                            'href': 'https://github.com/sirpdboy', 
-                            'target': '_blank',
-                            'style': 'text-decoration: none;'
-                        }, 'by sirpdboy')
-                    ])
-                ])
+                        E('a', { 'href': 'https://github.com/sirpdboy', 'target': '_blank',
+                                 'style': 'text-decoration: none;' }, 'by sirpdboy')
+                    ]))
             ]);
+            bar.addEventListener('click', handleAction);
+            return bar;
         };
 
         s = m.section(form.NamedSection, 'lucky', 'lucky');
 
         o = s.option(form.Flag, 'enabled', _('Enable'));
-        o.default = o.disabled;
+        o.default = o.enabled;
         o.rmempty = false;
 
         o = s.option(form.Value, 'port', _('Set the Lucky access port'));
@@ -182,9 +179,8 @@ return view.extend({
         o.rmempty = false;
         o.datatype = 'port';
         o.validate = function(section_id, value) {
-            if (value < 1 || value > 65535) {
+            if (value < 1 || value > 65535)
                 return _('Port must be between 1 and 65535');
-            }
             return true;
         };
 
@@ -199,15 +195,15 @@ return view.extend({
             return true;
         };
 
-        o = s.option(form.Value, 'safe', _('Safe entrance'),_('Set an installation access path, eg:sirpdboy'));
+        o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
         o.default = '';
         o.datatype = 'string';
 
-	o = s.option(form.Button, '_newpassword', _('ResetUser'),
-			_('Reset account and password to initial values'));
-	o.inputtitle = _('ResetUser');
-	o.inputstyle = 'apply';
-	o.onclick = L.bind(this.handleResetUser, this);
+        o = s.option(form.Button, '_newpassword', _('ResetUser'),
+                _('Reset account and password to initial values'));
+        o.inputtitle = _('ResetUser');
+        o.inputstyle = 'apply';
+        o.onclick = L.bind(this.handleResetUser, this);
 
         return m.render();
     }
