@@ -74,11 +74,13 @@ function uciSnapshot() {
     };
 }
 
-/* SafeURL and the admin port only take effect after a restart: init.d's
-   -setconf writes the config file, then procd starts a fresh instance.
-   The v3 WAN switch is a true runtime flag, so send it after the restart. */
+/* map.save() only stages UCI changes; ui.changes.apply() commits them later.
+   init.d reads /etc/config/lucky with `uci -q get`, so commit first or a
+   restart here would re-apply the OLD SafeURL/port via sync_conf. */
 function applyAfterSave(conf) {
-    return fs.exec('/etc/init.d/lucky', ['restart']).then(function() {
+    return L.resolveDefault(fs.exec('/sbin/uci', ['commit', 'lucky']), {}).then(function() {
+        return fs.exec('/etc/init.d/lucky', ['restart']);
+    }).then(function() {
         if (!isV3)
             return null;
         return fs.exec('/usr/bin/lucky',

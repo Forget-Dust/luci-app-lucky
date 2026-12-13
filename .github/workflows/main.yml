@@ -13,6 +13,29 @@ on:
         required: true
         default: '2.27.2'
         type: string
+      arch:
+        description: 'SDK target: x86_64, aarch64_generic, or All (both)'
+        required: true
+        default: 'All'
+        type: choice
+        options:
+          - x86_64
+          - aarch64_generic
+          - All
+      lucky_arch:
+        description: 'Core binary arch (default x86_64); "All" = x86_64,i386,arm64,armv7; or enter freely (e.g. riscv64,arm64)'
+        required: true
+        default: 'x86_64'
+        type: string
+      format:
+        description: 'Package format: ipk, apk, or all (both)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - ipk
+          - apk
+          - all
 
 permissions:
   contents: write
@@ -24,34 +47,68 @@ jobs:
     outputs:
       versions: ${{ steps.parse.outputs.versions }}
       variants: ${{ steps.parse.outputs.variants }}
+      archs: ${{ steps.parse.outputs.archs }}
+      lucky_archs: ${{ steps.parse.outputs.lucky_archs }}
+      lucky_multi: ${{ steps.parse.outputs.lucky_multi }}
+      formats: ${{ steps.parse.outputs.formats }}
     steps:
       - name: Parse inputs
         id: parse
         env:
           RAW_VERSIONS: ${{ inputs.version }}
           RAW_VARIANTS: ${{ inputs.variant }}
+          RAW_ARCHS: ${{ inputs.arch }}
+          RAW_LUCKY_ARCHS: ${{ inputs.lucky_arch }}
+          RAW_FORMAT: ${{ inputs.format }}
         run: |
           python3 - <<'PY'
           import json, os, re
 
+          TARGETS = ['x86_64', 'aarch64_generic']
+          FORMATS = ['ipk', 'apk']
+          # Common Linux archs; rarer ones (mips*, riscv64, ...) are free input.
+          ALL_ARCHS = ['x86_64', 'i386', 'arm64', 'armv7']
+          ALIASES = {'x86': 'x86_64', 'amd64': 'x86_64', '386': 'i386'}
+
           def parse(raw, label):
               items = [x.strip() for x in re.split(r'[,;，；]', raw) if x.strip()]
               items = list(dict.fromkeys(items))
-              if not items:
-                  raise SystemExit(f'{label} is empty')
+              if not items or any(not re.fullmatch(r'[A-Za-z0-9_.-]+', x) for x in items):
+                  raise SystemExit(f'invalid {label}: {items}')
               return items
 
           versions = parse(os.environ['RAW_VERSIONS'], 'version')
           variants = parse(os.environ['RAW_VARIANTS'], 'variant')
+          target = os.environ['RAW_ARCHS'].strip()
+          targets = TARGETS[:] if target.lower() in ('all', 'both') else [target]
+          if any(x not in TARGETS for x in targets):
+              raise SystemExit(f'invalid arch: {target}, choose from {TARGETS} or All')
+          lucky = parse(os.environ['RAW_LUCKY_ARCHS'], 'lucky_arch')
+          if len(lucky) == 1 and lucky[0].lower() == 'all':
+              lucky = ALL_ARCHS[:]
+          else:
+              lucky = [ALIASES.get(x.lower(), x) for x in lucky]
+              lucky = list(dict.fromkeys(lucky))
+          fmt = os.environ['RAW_FORMAT'].strip().lower()
+          formats = FORMATS[:] if fmt in ('all', 'both') else [fmt]
+          if any(x not in FORMATS for x in formats):
+              raise SystemExit(f'invalid format: {fmt}, choose from {FORMATS} or all')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write(f'versions={json.dumps(versions)}\n')
               f.write(f'variants={json.dumps(variants)}\n')
+              f.write(f'archs={json.dumps(targets)}\n')
+              f.write(f'lucky_archs={json.dumps(lucky)}\n')
+              f.write(f'lucky_multi={json.dumps(len(lucky) > 1).lower()}\n')
+              f.write(f'formats={json.dumps(formats)}\n')
           print(f'versions={versions}')
           print(f'variants={variants}')
+          print(f'archs={targets}')
+          print(f'lucky_archs={lucky}')
+          print(f'formats={formats}')
           PY
 
   build:
-    name: Build V${{ matrix.version }}-${{ matrix.variant }}-${{ matrix.arch }}-${{ matrix.sdk }}
+    name: Build V${{ matrix.version }}-${{ matrix.variant }}-${{ matrix.arch }}-${{ matrix.lucky_arch }}-${{ matrix.sdk }}
     needs: setup
     runs-on: ubuntu-latest
     strategy:
@@ -59,9 +116,8 @@ jobs:
       matrix:
         version: ${{ fromJSON(needs.setup.outputs.versions) }}
         variant: ${{ fromJSON(needs.setup.outputs.variants) }}
-        arch:
-          - x86_64
-          - aarch64_generic
+        lucky_arch: ${{ fromJSON(needs.setup.outputs.lucky_archs) }}
+        arch: ${{ fromJSON(needs.setup.outputs.archs) }}
         sdk:
           - SNAPSHOT
           - openwrt-24.10
@@ -78,23 +134,30 @@ jobs:
           PACKAGES: luci-app-lucky
           LUCKY_VARIANT: ${{ matrix.variant }}
           LUCKY_VERSION: ${{ matrix.version }}
+          LUCKY_ARCH: ${{ matrix.lucky_arch }}
           NO_REFRESH_CHECK: true
 
-      # Artifact/tar: V<core>_<variant>_<arch>_<format>
-      #   V2.27.2_lucky_docker_aarch64_generic_ipk
-      #   V2.27.2_lucky_docker_aarch64_generic_apk
-      # Inside: luci-app-lucky_3.0.3-r15.<fmt>, lucky_V2.27.2_aarch64_generic.<fmt>
+      # Artifact/tar: V<core>_<variant>_<arch>[_<lucky_arch>]_<format>
+      # The extra segment appears only when multiple binary archs were requested,
+      # so the default single-arch naming stays unchanged.
+      # Inside: luci-app-lucky_3.0.3-r15.<fmt>, lucky_V2.27.2_<arch>[_<lucky_arch>].<fmt>
       - name: Prepare artifacts
+        env:
+          FORMATS: ${{ join(fromJSON(needs.setup.outputs.formats), ' ') }}
         run: |
           pkgver=$(sed -n 's/^PKG_VERSION:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pkgrel=$(sed -n 's/^PKG_RELEASE:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pv="${pkgver}-r${pkgrel}"
           vcore="V${{ matrix.version }}"
-          core="${vcore}_${{ matrix.arch }}"
-          echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}" >> "$GITHUB_ENV"
+          seg=''
+          if [ '${{ needs.setup.outputs.lucky_multi }}' = 'true' ]; then
+            seg="_${{ matrix.lucky_arch }}"
+          fi
+          core="${vcore}_${{ matrix.arch }}${seg}"
+          echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}${seg}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
           # SDK names: ipk "name_ver_arch.ipk", apk "name-ver.apk"; match both.
-          for ext in ipk apk; do
+          for ext in $FORMATS; do
             for f in "$d"/luci-app-lucky[_-]*."$ext"; do
               [ -e "$f" ] || continue
               [ "$f" = "$d/luci-app-lucky_${pv}.${ext}" ] || mv "$f" "$d/luci-app-lucky_${pv}.${ext}"
@@ -106,6 +169,7 @@ jobs:
           done
 
       - name: Upload ipk artifacts
+        if: ${{ contains(fromJSON(needs.setup.outputs.formats), 'ipk') }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT }}_ipk
@@ -113,6 +177,7 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
       - name: Upload apk artifacts
+        if: ${{ contains(fromJSON(needs.setup.outputs.formats), 'apk') }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT }}_apk

@@ -16,7 +16,9 @@ PKG_RELEASE:=15
 LUCKY_VERSION?=2.27.2
 LUCKY_VARIANT?=lucky_docker
 
-# Supported targets (matches the CI arch matrix).
+# LUCKY_ARCH may be set by the workflow (core binary arch, free input).
+# Only derive it from the SDK target when it was not supplied.
+ifeq ($(origin LUCKY_ARCH),undefined)
 ifeq ($(ARCH),aarch64)
 	LUCKY_ARCH:=arm64
 endif
@@ -25,6 +27,7 @@ ifeq ($(ARCH),i386)
 endif
 ifeq ($(ARCH),x86_64)
 	LUCKY_ARCH:=x86_64
+endif
 endif
 
 LUCI_TITLE:=LuCI Support for Lucky
@@ -43,7 +46,7 @@ LUCKY_URL:=https://release.66666.host/v$(LUCKY_VERSION)/$(LUCKY_VERSION)_$(LUCKY
 define Build/Prepare/luci-app-lucky
 	[ -n '$(LUCKY_VERSION)' ] || { echo "LUCKY_VERSION is empty" >&2; exit 1; }
 	[ -n '$(LUCKY_VARIANT)' ] || { echo "LUCKY_VARIANT is empty" >&2; exit 1; }
-	case '$(LUCKY_ARCH)' in arm64|i386|x86_64) ;; *) echo "Unsupported ARCH='$(ARCH)'" >&2; exit 1 ;; esac
+	case '$(LUCKY_ARCH)' in ''|*[!A-Za-z0-9_.-]*) echo "Invalid LUCKY_ARCH='$(LUCKY_ARCH)'" >&2; exit 1 ;; esac
 	mkdir -p $(PKG_BUILD_DIR)/usr/bin
 	[ -f $(PKG_BUILD_DIR)/$(LUCKY_TARBALL) ] || wget \
 		$(LUCKY_URL) -O $(PKG_BUILD_DIR)/$(LUCKY_TARBALL)
