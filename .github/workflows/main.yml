@@ -42,16 +42,50 @@ jobs:
           LUCKY_VERSION: ${{ inputs.version }}
           NO_REFRESH_CHECK: true
 
-      - name: Upload artifacts
+      # Artifact/tar: V<core>_<variant>_<arch>_<format>
+      #   V2.27.2_lucky_docker_aarch64_generic_ipk
+      #   V2.27.2_lucky_docker_aarch64_generic_apk
+      # Inside: luci-app-lucky_3.0.3-r15.ipk, lucky_V2.27.2_aarch64_generic.ipk
+      - name: Prepare artifacts
+        run: |
+          pkgver=$(sed -n 's/^PKG_VERSION:=//p' luci-app-lucky/Makefile | tr -d ' \r')
+          pkgrel=$(sed -n 's/^PKG_RELEASE:=//p' luci-app-lucky/Makefile | tr -d ' \r')
+          pv="${pkgver}-r${pkgrel}"
+          vcore="V${{ inputs.version }}"
+          core="${vcore}_${{ matrix.arch }}"
+          echo "ARTIFACT=${vcore}_${{ inputs.variant }}_${{ matrix.arch }}" >> "$GITHUB_ENV"
+          d="bin/packages/${{ matrix.arch }}/packages_ci"
+          for ext in ipk apk; do
+            for f in "$d"/luci-app-lucky_*."$ext"; do
+              [ -e "$f" ] || continue
+              [ "$f" = "$d/luci-app-lucky_${pv}.${ext}" ] || mv "$f" "$d/luci-app-lucky_${pv}.${ext}"
+            done
+            for f in "$d"/lucky_*."$ext"; do
+              [ -e "$f" ] || continue
+              [ "$f" = "$d/lucky_${core}.${ext}" ] || mv "$f" "$d/lucky_${core}.${ext}"
+            done
+          done
+
+      - name: Upload ipk artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.arch }}-${{ matrix.sdk }}-${{ inputs.variant }}-${{ inputs.version }}
-          path: |
-            bin/packages/${{ matrix.arch }}/packages_ci/*.apk
-            bin/packages/${{ matrix.arch }}/packages_ci/*.ipk
-      - name: Create release archive
+          name: ${{ env.ARTIFACT }}_ipk
+          path: bin/packages/${{ matrix.arch }}/packages_ci/*.ipk
+          if-no-files-found: ignore
+      - name: Upload apk artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}_apk
+          path: bin/packages/${{ matrix.arch }}/packages_ci/*.apk
+          if-no-files-found: ignore
+      - name: Create release archives
         run: |
-          tar -zcvf ${{ matrix.sdk }}-${{ matrix.arch }}-${{ inputs.variant }}-${{ inputs.version }}.tar.gz -C bin/packages/${{ matrix.arch }}/ packages_ci
+          d="bin/packages/${{ matrix.arch }}/packages_ci"
+          for ext in ipk apk; do
+            files=$(cd "$d" && ls *."$ext" 2>/dev/null) || continue
+            [ -n "$files" ] || continue
+            tar -zcf "${ARTIFACT}_${ext}.tar.gz" -C "$d" $files
+          done
       - name: Upload to release
         uses: ncipollo/release-action@v1
         with:
@@ -60,4 +94,4 @@ jobs:
           allowUpdates: true
           replacesArtifacts: true
           prerelease: false
-          artifacts: "${{ matrix.sdk }}-${{ matrix.arch }}-${{ inputs.variant }}-${{ inputs.version }}.tar.gz"
+          artifacts: "${{ env.ARTIFACT }}_*.tar.gz"

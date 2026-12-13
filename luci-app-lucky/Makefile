@@ -2,10 +2,10 @@
 #
 # Copyright (C) 2021-2026  sirpdboy  <herboy2008@gmail.com> https://github.com/sirpdboy/luci-app-lucky
 #
-# Single package: lucky core + LuCI view (no separate lucky / i18n package)
-# Both inputs come from the workflow entry (or plain make variables):
-#   LUCKY_VERSION   default 2.27.2, any official release version
-#   LUCKY_VARIANT   default lucky_docker, any official build variant
+# One source dir, two packages:
+#   luci-app-lucky  LuCI view (root/), depends on lucky
+#   lucky           core binary, init script and UCI config
+# LUCKY_VERSION / LUCKY_VARIANT come from the workflow (or make variables).
 #
 include $(TOPDIR)/rules.mk
 
@@ -16,7 +16,7 @@ PKG_RELEASE:=15
 LUCKY_VERSION?=2.27.2
 LUCKY_VARIANT?=lucky_docker
 
-# Only aarch64 and x86 are supported (matches the CI arch matrix).
+# Supported targets (matches the CI arch matrix).
 ifeq ($(ARCH),aarch64)
 	LUCKY_ARCH:=arm64
 endif
@@ -27,38 +27,62 @@ ifeq ($(ARCH),x86_64)
 	LUCKY_ARCH:=x86_64
 endif
 
-LUCI_TITLE:=LuCI Support for Lucky ($(LUCKY_VARIANT))
-LUCI_DEPENDS:=+luci-base
-# Binary is arch-specific, so this package cannot be "all"
+LUCI_TITLE:=LuCI Support for Lucky
+LUCI_DEPENDS:=+luci-base +lucky
 LUCI_PKGARCH:=$(ARCH_PACKAGES)
 
-# Official variant release layout:
-#   https://release.66666.host/v<version>/<version>_<variant>/lucky_<version>_Linux_<arch>[_<variant>].tar.gz
+# https://release.66666.host/v<version>/<version>_<variant>/lucky_<version>_Linux_<arch>[_<variant>].tar.gz
 # The plain "lucky" variant has no suffix in the archive name.
 LUCKY_SUFFIX:=$(if $(filter lucky,$(LUCKY_VARIANT)),,_$(LUCKY_VARIANT))
 LUCKY_TARBALL:=lucky_$(LUCKY_VERSION)_Linux_$(LUCKY_ARCH)$(LUCKY_SUFFIX).tar.gz
 LUCKY_URL:=https://release.66666.host/v$(LUCKY_VERSION)/$(LUCKY_VERSION)_$(LUCKY_VARIANT)/$(LUCKY_TARBALL)
 
-# luci.mk calls Build/Prepare/$(LUCI_NAME): fetch the arch-specific core
-# into PKG_BUILD_DIR/root so its Package/install packs it in one ipk.
+# luci.mk calls Build/Prepare/$(LUCI_NAME): fetch the arch-specific core into
+# PKG_BUILD_DIR, then strip core-owned files from PKG_BUILD_DIR/root because
+# Package/luci-app-lucky/install copies root/ as-is.
 define Build/Prepare/luci-app-lucky
 	[ -n '$(LUCKY_VERSION)' ] || { echo "LUCKY_VERSION is empty" >&2; exit 1; }
 	[ -n '$(LUCKY_VARIANT)' ] || { echo "LUCKY_VARIANT is empty" >&2; exit 1; }
-	case '$(LUCKY_ARCH)' in arm64|i386|x86_64) ;; *) echo "Unsupported ARCH='$(ARCH)': only aarch64 and x86 (i386/x86_64) are supported" >&2; exit 1 ;; esac
-	mkdir -p $(PKG_BUILD_DIR)/root/usr/bin
+	case '$(LUCKY_ARCH)' in arm64|i386|x86_64) ;; *) echo "Unsupported ARCH='$(ARCH)'" >&2; exit 1 ;; esac
+	mkdir -p $(PKG_BUILD_DIR)/usr/bin
 	[ -f $(PKG_BUILD_DIR)/$(LUCKY_TARBALL) ] || wget \
 		$(LUCKY_URL) -O $(PKG_BUILD_DIR)/$(LUCKY_TARBALL)
-	tar -xzf $(PKG_BUILD_DIR)/$(LUCKY_TARBALL) -C $(PKG_BUILD_DIR)/root/usr/bin || exit 1
-	chmod 755 $(PKG_BUILD_DIR)/root/usr/bin/lucky \
+	tar -xzf $(PKG_BUILD_DIR)/$(LUCKY_TARBALL) -C $(PKG_BUILD_DIR)/usr/bin || exit 1
+	rm -f $(PKG_BUILD_DIR)/root/etc/config/lucky \
 		$(PKG_BUILD_DIR)/root/etc/init.d/lucky \
-		$(PKG_BUILD_DIR)/root/usr/bin/luckyarch
+		$(PKG_BUILD_DIR)/root/etc/uci-defaults/luci-app-lucky
+	rmdir $(PKG_BUILD_DIR)/root/etc/config \
+		$(PKG_BUILD_DIR)/root/etc/init.d \
+		$(PKG_BUILD_DIR)/root/etc/uci-defaults \
+		$(PKG_BUILD_DIR)/root/etc 2>/dev/null || :
 endef
 
-define Package/luci-app-lucky/conffiles
+define Package/lucky
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=Lucky core ($(LUCKY_VARIANT) $(LUCKY_VERSION))
+  VERSION:=$(LUCKY_VERSION)
+  PKGARCH:=$(ARCH_PACKAGES)
+  URL:=https://github.com/gdy666/lucky
+endef
+
+define Package/lucky/description
+  Lucky core binary, init script and UCI configuration.
+endef
+
+define Package/lucky/conffiles
 /etc/config/lucky
 /etc/lucky/*
 endef
 
+define Package/lucky/install
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/init.d $(1)/etc/config $(1)/etc/uci-defaults
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/usr/bin/lucky $(1)/usr/bin/lucky
+	$(INSTALL_BIN) $(CURDIR)/root/etc/init.d/lucky $(1)/etc/init.d/lucky
+	$(INSTALL_BIN) $(CURDIR)/root/etc/uci-defaults/luci-app-lucky $(1)/etc/uci-defaults/luci-app-lucky
+	$(INSTALL_CONF) $(CURDIR)/root/etc/config/lucky $(1)/etc/config/lucky
+endef
+
 include $(TOPDIR)/feeds/luci/luci.mk
 
-# call BuildPackage - OpenWrt buildroot signature
+$(eval $(call BuildPackage,lucky))

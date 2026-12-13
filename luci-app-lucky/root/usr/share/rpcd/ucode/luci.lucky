@@ -9,46 +9,24 @@
 
 import { access, popen } from 'fs';
 
-/* Kanged from ucode/luci */
-function shellquote(s) {
-	return `'${replace(s, "'", "'\\''")}'`;
-}
-
-/* Read lucky config dir from UCI, default /etc/lucky */
-function getConfigDir() {
-	const fd = popen('uci -q get lucky.lucky.configdir 2>/dev/null');
-	if (!fd)
-		return '/etc/lucky';
-	const out = fd.read('all');
-	fd.close();
-	const dir = out ? replace(split(out, '\n')[0], '\r', '') : '';
-	return length(dir) ? dir : '/etc/lucky';
-}
-
-/* Execute lucky and parse its JSON output */
-function readConf(cmd) {
-	const fd = popen(`/usr/bin/lucky ${cmd} -cd ${shellquote(getConfigDir())}`);
-	if (!fd)
-		return { ok: false, error: 'failed to execute lucky command' };
-	let out = fd.read('all');
-	fd.close();
-	if (!out || length(out) === 0)
-		return { ok: false, error: 'empty response' };
-	try {
-		return { ok: true, data: json(out) };
-	} catch (e) {
-		return { ok: false, error: 'JSON parse error: ' + e };
-	}
-}
-
 return {
 	'luci.lucky': {
 		get_Info: {
 			call: function() {
 				if (!access('/usr/bin/lucky'))
 					return { Info: {}, error: 'lucky not found' };
-				const r = readConf('-info');
-				return r.ok ? { Info: r.data } : { Info: {}, error: r.error };
+				const fd = popen('/usr/bin/lucky -info');
+				if (!fd)
+					return { Info: {}, error: 'failed to execute lucky' };
+				const out = fd.read('all');
+				fd.close();
+				if (!out || length(out) === 0)
+					return { Info: {}, error: 'empty response' };
+				try {
+					return { Info: json(out) };
+				} catch (e) {
+					return { Info: {}, error: 'JSON parse error: ' + e };
+				}
 			}
 		}
 	}

@@ -15,8 +15,7 @@ PROG=/usr/bin/lucky
 CONFDIR=/etc/lucky
 
 # v2 uses /etc/lucky, v3 defaults to /etc/lucky.daji.
-# Only create the link when both sides are safe.
-# Keep this function in sync with /etc/uci-defaults/luci-app-lucky.
+# uci-defaults only creates the link; full repair happens here at every start.
 check_confdir_link() {
 	local src=/etc/lucky dst=/etc/lucky.daji
 
@@ -46,21 +45,24 @@ LOG(){
 	logger -t lucky -p warn "$1"
 }
 
-start_instance() {
+start_service() {
+	local enabled port safeurl delay uptime
+
 	enabled=$(uci -q get $CONF.$CONF.enabled ) || enabled="0"
 	port=$(uci -q get $CONF.$CONF.port ) || port="16601"
-	SafeURL=$(uci -q get $CONF.$CONF.safe ) || SafeURL=""
+	safeurl=$(uci -q get $CONF.$CONF.safe ) || safeurl=""
 	delay=$(uci -q get $CONF.$CONF.delay ) || delay="5"
 
 	check_confdir_link || return 1
 	[ "x$enabled" = "x1" ] || return 1
-	[ $(awk -F. '{print $1}' /proc/uptime) -lt "120" ] && sleep $delay
+	read uptime < /proc/uptime
+	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
 
 	$PROG -setconf -key AdminWebListenPort -value $port -cd $CONFDIR
-	if [ -z "$SafeURL" ] ; then
+	if [ -z "$safeurl" ] ; then
 		$PROG -rCancelSafeURL
 	else
-		$PROG -setconf -key SafeURL -value "$SafeURL" -cd $CONFDIR
+		$PROG -setconf -key SafeURL -value "$safeurl" -cd $CONFDIR
 	fi
 
 	procd_open_instance
@@ -72,13 +74,7 @@ start_instance() {
 	LOG "lucky is start."
 }
 
-start_service() {
-	pgrep -f $PROG | xargs kill -9 >/dev/null 2>&1
-	start_instance
-}
-
 stop_service() {
-	pgrep -f $PROG | xargs kill -9 >/dev/null 2>&1
 	LOG "lucky is stop."
 }
 

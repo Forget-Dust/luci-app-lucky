@@ -1,6 +1,6 @@
 #!/bin/sh
 
-[ -f "/etc/config/ucitrack" ] && {
+[ -f /etc/config/ucitrack ] && {
 uci -q batch <<-EOF >/dev/null
 	delete ucitrack.@lucky[-1]
 	add ucitrack lucky
@@ -9,7 +9,7 @@ uci -q batch <<-EOF >/dev/null
 EOF
 }
 
-[ -f "/etc/config/lucky" ] && {
+[ -f /etc/config/lucky ] && {
 uci -q get lucky.lucky.configdir >/dev/null || {
 uci -q batch <<-EOF >/dev/null
 	set lucky.lucky=lucky
@@ -19,34 +19,11 @@ EOF
 }
 }
 
-# v2 uses /etc/lucky, v3 defaults to /etc/lucky.daji.
-# /etc/lucky must be a usable directory; keep a good link or user data at
-# /etc/lucky.daji and only create the link when both sides are safe.
-# Keep this function in sync with check_confdir_link() in /etc/init.d/lucky.
-check_confdir_link() {
-	local src=/etc/lucky dst=/etc/lucky.daji
-
-	[ -L "$src" ] && [ ! -d "$src" ] && rm -f "$src"
-	[ -e "$src" ] || mkdir -p "$src" || return 1
-	[ -d "$src" ] || { echo "$src is not a directory" >&2; return 1; }
-
-	if [ -L "$dst" ]; then
-		if [ "$(readlink "$dst")" = "$src" ] && [ -d "$dst" ]; then
-			return 0
-		fi
-		[ -d "$dst" ] && return 0
-		rm -f "$dst"
-	elif [ -e "$dst" ]; then
-		[ -d "$dst" ] && return 0
-		echo "$dst exists but is not a directory" >&2
-		return 1
-	fi
-
-	ln -s "$src" "$dst" || return 1
-	[ -d "$dst" ] || { echo "failed to link $dst -> $src" >&2; return 1; }
-	return 0
-}
-check_confdir_link || exit 1
+# v3 expects /etc/lucky.daji, v2 uses /etc/lucky. Never overwrite existing data;
+# full repair (broken links, wrong types) is done by /etc/init.d/lucky on start.
+[ -L /etc/lucky ] && [ ! -d /etc/lucky ] && rm -f /etc/lucky
+mkdir -p /etc/lucky || exit 1
+[ -L /etc/lucky.daji ] || [ -e /etc/lucky.daji ] || ln -s /etc/lucky /etc/lucky.daji || exit 1
 
 rm -rf /tmp/luci-*
 exit 0

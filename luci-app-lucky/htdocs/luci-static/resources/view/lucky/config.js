@@ -54,15 +54,6 @@ const getLuckyInfo = rpc.declare({
     expect: { 'Info': {} }
 });
 
-function getServiceStatus() {
-    return L.resolveDefault(checkProcess(), {}).then(function(res) {
-        return { running: !!(res && res.running), pid: (res && res.pid) || null };
-    }).catch(function(err) {
-        console.error('Service status check failed:', err);
-        return { running: false, pid: null };
-    });
-}
-
 function loadLuckyVer() {
     return L.resolveDefault(getLuckyInfo(), {}).then(function(res) {
         return res.Version || 'Unknown';
@@ -70,8 +61,7 @@ function loadLuckyVer() {
 }
 
 function renderStatus(info, webport, safe_url, version) {
-    const isRunning = info && info.running;
-    const pid = info && info.pid;
+    const isRunning = info.running;
     const color = isRunning ? 'green' : 'red';
     const icon = isRunning ? '✓' : '✗';
     const statusText = isRunning ? _('RUNNING') : _('NOT RUNNING');
@@ -80,8 +70,8 @@ function renderStatus(info, webport, safe_url, version) {
         color, icon, _('Lucky'), _('Version'), version, statusText
     );
 
-    if (isRunning && pid)
-        html += String.format('<em> - <strong>PID: %s</strong></em>', pid);
+    if (isRunning && info.pid)
+        html += String.format('<em> - <strong>PID: %s</strong></em>', info.pid);
 
     if (isRunning) {
         let url = String.format('http://%s:%s/', window.location.hostname, webport);
@@ -105,10 +95,7 @@ function renderStatus(info, webport, safe_url, version) {
 }
 
 function refreshStatus(webport, safe_url) {
-    return Promise.all([
-        L.resolveDefault(getServiceStatus()),
-        L.resolveDefault(loadLuckyVer())
-    ]).then(function(res) {
+    return Promise.all([checkProcess(), loadLuckyVer()]).then(function(res) {
         var view = document.getElementById('service_status');
         if (view)
             view.innerHTML = renderStatus(res[0], webport, safe_url, res[1]);
@@ -151,8 +138,6 @@ return view.extend({
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
         s = m.section(form.TypedSection);
-        s.anonymous = true;
-        s.addremove = false;
         s.render = function() {
             poll.add(refresh, 5);
             const bar = E('div', { class: 'cbi-section', id: 'status_bar' }, [
@@ -188,7 +173,6 @@ return view.extend({
                 _('Set the Lucky configuration directory, eg:/etc/lucky'));
         o.default = '/etc/lucky';
         o.rmempty = false;
-        o.datatype = 'string';
         o.validate = function(section_id, value) {
             if (value && value.charAt(0) !== '/')
                 return _('Config directory must be an absolute path');
@@ -197,7 +181,6 @@ return view.extend({
 
         o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
         o.default = '';
-        o.datatype = 'string';
 
         o = s.option(form.Button, '_newpassword', _('ResetUser'),
                 _('Reset account and password to initial values'));
