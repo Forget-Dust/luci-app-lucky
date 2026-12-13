@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: 'Lucky core variant (e.g. lucky_docker, wanji_docker, lucky, wanji, xiaojv)'
+        description: 'Lucky core variants, comma/semicolon separated (e.g. lucky,lucky_docker,wanji,wanji_docker)'
         required: true
         default: lucky_docker
         type: string
       version:
-        description: 'Lucky core version, must match the official release dir (e.g. 2.27.2, 3.8.1)'
+        description: 'Lucky core versions, comma/semicolon separated (e.g. 2.27.2,3.8.1)'
         required: true
         default: '2.27.2'
         type: string
@@ -18,12 +18,48 @@ permissions:
   contents: write
 
 jobs:
+  setup:
+    name: Parse inputs
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.parse.outputs.versions }}
+      variants: ${{ steps.parse.outputs.variants }}
+    steps:
+      - name: Parse inputs
+        id: parse
+        env:
+          RAW_VERSIONS: ${{ inputs.version }}
+          RAW_VARIANTS: ${{ inputs.variant }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+
+          def parse(raw, label):
+              items = [x.strip() for x in re.split(r'[,;，；]', raw) if x.strip()]
+              items = list(dict.fromkeys(items))
+              if not items:
+                  raise SystemExit(f'{label} is empty')
+              return items
+
+          versions = parse(os.environ['RAW_VERSIONS'], 'version')
+          variants = parse(os.environ['RAW_VARIANTS'], 'variant')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f'versions={json.dumps(versions)}\n')
+              f.write(f'variants={json.dumps(variants)}\n')
+          print(f'versions={versions}')
+          print(f'variants={variants}')
+          print(f'combinations={len(versions) * len(variants)}')
+          PY
+
   build:
-    name: Build ${{ matrix.arch }}-${{ matrix.sdk }}
+    name: Build V${{ matrix.version }}-${{ matrix.variant }}-${{ matrix.arch }}-${{ matrix.sdk }}
+    needs: setup
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        version: ${{ fromJSON(needs.setup.outputs.versions) }}
+        variant: ${{ fromJSON(needs.setup.outputs.variants) }}
         arch:
           - x86_64
           - aarch64_generic
@@ -41,8 +77,8 @@ jobs:
           ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
           FEEDNAME: packages_ci
           PACKAGES: luci-app-lucky
-          LUCKY_VARIANT: ${{ inputs.variant }}
-          LUCKY_VERSION: ${{ inputs.version }}
+          LUCKY_VARIANT: ${{ matrix.variant }}
+          LUCKY_VERSION: ${{ matrix.version }}
           NO_REFRESH_CHECK: true
 
       # Artifact/tar: V<core>_<variant>_<arch>_<format>
@@ -54,9 +90,9 @@ jobs:
           pkgver=$(sed -n 's/^PKG_VERSION:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pkgrel=$(sed -n 's/^PKG_RELEASE:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pv="${pkgver}-r${pkgrel}"
-          vcore="V${{ inputs.version }}"
+          vcore="V${{ matrix.version }}"
           core="${vcore}_${{ matrix.arch }}"
-          echo "ARTIFACT=${vcore}_${{ inputs.variant }}_${{ matrix.arch }}" >> "$GITHUB_ENV"
+          echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
           for ext in ipk apk; do
             for f in "$d"/luci-app-lucky_*."$ext"; do
@@ -75,34 +111,40 @@ jobs:
           name: ${{ env.ARTIFACT }}_ipk
           path: bin/packages/${{ matrix.arch }}/packages_ci/*.ipk
           if-no-files-found: ignore
+          overwrite: true
       - name: Upload apk artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT }}_apk
           path: bin/packages/${{ matrix.arch }}/packages_ci/*.apk
           if-no-files-found: ignore
+          overwrite: true
 
   release:
-    name: Publish release
-    needs: build
-    if: ${{ !cancelled() }}
+    name: Publish V${{ matrix.version }}
+    needs: [setup, build]
+    if: ${{ !cancelled() && needs.setup.result == 'success' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.setup.outputs.versions) }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
       - name: Create release archives
         run: |
-          for d in dist/*; do
+          for d in dist/V${{ matrix.version }}_*; do
             [ -d "$d" ] || continue
             name=$(basename "$d")
             tar -zcf "${name}.tar.gz" -C "$d" $(ls "$d")
           done
       - name: Upload to release
-        if: ${{ hashFiles('*.tar.gz') != '' }}
+        if: ${{ hashFiles(format('V{0}_*.tar.gz', matrix.version)) != '' }}
         uses: ncipollo/release-action@v1
         with:
-          tag: V${{ inputs.version }}
-          name: V${{ inputs.version }}
+          tag: V${{ matrix.version }}
+          name: V${{ matrix.version }}
           allowUpdates: true
-          artifacts: "*.tar.gz"
+          artifacts: V${{ matrix.version }}_*.tar.gz
