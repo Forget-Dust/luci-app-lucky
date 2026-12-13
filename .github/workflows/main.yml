@@ -55,7 +55,6 @@ jobs:
       archs: ${{ steps.parse.outputs.archs }}
       lucky_archs: ${{ steps.parse.outputs.lucky_archs }}
       lucky_multi: ${{ steps.parse.outputs.lucky_multi }}
-      formats: ${{ steps.parse.outputs.formats }}
       sdks: ${{ steps.parse.outputs.sdks }}
     steps:
       - name: Parse inputs
@@ -72,7 +71,8 @@ jobs:
 
           TARGETS = ['x86_64', 'aarch64_generic']
           FORMATS = ['ipk', 'apk']
-          SDK_FOR_FORMAT = {'ipk': 'SNAPSHOT', 'apk': 'openwrt-24.10'}
+          # 24.10 is opkg/ipk; main (SNAPSHOT) switched to apk in Nov 2024.
+          SDK_FOR_FORMAT = {'ipk': 'openwrt-24.10', 'apk': 'SNAPSHOT'}
           ALL_ARCHS = ['x86_64', 'i386', 'arm64', 'armv7']
           ALIASES = {'x86': 'x86_64', 'amd64': 'x86_64', '386': 'i386'}
 
@@ -102,7 +102,7 @@ jobs:
           sdks = [SDK_FOR_FORMAT[x] for x in formats]
           out = {'versions': versions, 'variants': variants, 'archs': targets,
                  'lucky_archs': lucky, 'lucky_multi': len(lucky) > 1,
-                 'formats': formats, 'sdks': sdks}
+                 'sdks': sdks}
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               for k, v in out.items():
                   f.write(f'{k}={json.dumps(v)}\n')
@@ -150,7 +150,8 @@ jobs:
           echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}${seg}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
           ext=ipk
-          [ '${{ matrix.sdk }}' = 'SNAPSHOT' ] || ext=apk
+          [ '${{ matrix.sdk }}' = 'openwrt-24.10' ] || ext=apk
+          echo "EXT=$ext" >> "$GITHUB_ENV"
           for f in "$d"/luci-app-lucky[_-]*."$ext"; do
             [ -e "$f" ] || continue
             [ "$f" = "$d/luci-app-lucky_${pv}.${ext}" ] || mv "$f" "$d/luci-app-lucky_${pv}.${ext}"
@@ -160,20 +161,11 @@ jobs:
             [ "$f" = "$d/lucky_${core}.${ext}" ] || mv "$f" "$d/lucky_${core}.${ext}"
           done
 
-      - name: Upload ipk artifacts
-        if: ${{ contains(fromJSON(needs.setup.outputs.formats), 'ipk') }}
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ARTIFACT }}_ipk
-          path: bin/packages/${{ matrix.arch }}/packages_ci/*.ipk
-          if-no-files-found: ignore
-          overwrite: true
-      - name: Upload apk artifacts
-        if: ${{ contains(fromJSON(needs.setup.outputs.formats), 'apk') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.ARTIFACT }}_apk
-          path: bin/packages/${{ matrix.arch }}/packages_ci/*.apk
+          name: ${{ env.ARTIFACT }}_${{ env.EXT }}
+          path: bin/packages/${{ matrix.arch }}/packages_ci/*.${{ env.EXT }}
           if-no-files-found: ignore
           overwrite: true
 
