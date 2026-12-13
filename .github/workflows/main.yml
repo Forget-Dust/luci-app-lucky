@@ -14,6 +14,9 @@ on:
         default: '2.27.2'
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build ${{ matrix.arch }}-${{ matrix.sdk }}
@@ -78,20 +81,28 @@ jobs:
           name: ${{ env.ARTIFACT }}_apk
           path: bin/packages/${{ matrix.arch }}/packages_ci/*.apk
           if-no-files-found: ignore
+
+  release:
+    name: Publish release
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
       - name: Create release archives
         run: |
-          d="bin/packages/${{ matrix.arch }}/packages_ci"
-          for ext in ipk apk; do
-            files=$(cd "$d" && ls *."$ext" 2>/dev/null) || continue
-            [ -n "$files" ] || continue
-            tar -zcf "${ARTIFACT}_${ext}.tar.gz" -C "$d" $files
+          for d in dist/*; do
+            [ -d "$d" ] || continue
+            name=$(basename "$d")
+            tar -zcf "${name}.tar.gz" -C "$d" $(ls "$d")
           done
       - name: Upload to release
+        if: ${{ hashFiles('*.tar.gz') != '' }}
         uses: ncipollo/release-action@v1
         with:
-          name: ${{ github.ref_name }}
-          token: ${{ secrets.GITHUB_TOKEN }}
+          tag: V${{ inputs.version }}
+          name: V${{ inputs.version }}
           allowUpdates: true
-          replacesArtifacts: true
-          prerelease: false
-          artifacts: "${{ env.ARTIFACT }}_*.tar.gz"
+          artifacts: "*.tar.gz"

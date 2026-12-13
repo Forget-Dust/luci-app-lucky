@@ -14,18 +14,16 @@ return {
 		get_Info: {
 			call: function() {
 				if (!access('/usr/bin/lucky'))
-					return { Info: {}, error: 'lucky not found' };
+					return { Info: {} };
 				const fd = popen('/usr/bin/lucky -info');
 				if (!fd)
-					return { Info: {}, error: 'failed to execute lucky' };
+					return { Info: {} };
 				const out = fd.read('all');
 				fd.close();
-				if (!out || length(out) === 0)
-					return { Info: {}, error: 'empty response' };
 				try {
-					return { Info: json(out) };
+					return out && length(out) ? { Info: json(out) } : { Info: {} };
 				} catch (e) {
-					return { Info: {}, error: 'JSON parse error: ' + e };
+					return { Info: {} };
 				}
 			}
 		}

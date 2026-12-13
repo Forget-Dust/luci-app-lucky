@@ -1,6 +1,6 @@
 {
     "admin/services/lucky": {
-        "title": "Lucky大吉",
+        "title": "Lucky",
         "order": 59,
         "action": {
             "type": "firstchild"

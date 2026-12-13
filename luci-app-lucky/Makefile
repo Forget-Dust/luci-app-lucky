@@ -63,11 +63,6 @@ define Package/lucky
   TITLE:=Lucky core ($(LUCKY_VARIANT) $(LUCKY_VERSION))
   VERSION:=$(LUCKY_VERSION)
   PKGARCH:=$(ARCH_PACKAGES)
-  URL:=https://github.com/gdy666/lucky
-endef
-
-define Package/lucky/description
-  Lucky core binary, init script and UCI configuration.
 endef
 
 define Package/lucky/conffiles

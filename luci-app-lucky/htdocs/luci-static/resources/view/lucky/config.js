@@ -10,9 +10,9 @@
 
 /* Translation kept here so luci.mk does not emit a separate i18n package */
 const zh = {
-    'Lucky': 'Lucky大吉',
     'ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666': 'IPv4/IPv6端口转发,动态域名服务,http/https反向代理，默认用户名密码666..',
     'Collecting data...': '收集数据...',
+    'Enable': '启用',
     'Set the Lucky access port': '设置访问端口',
     'Config Directory': '配置目录',
     'Set the Lucky configuration directory, eg:/etc/lucky': '设置 Lucky 配置目录，如：/etc/lucky',
@@ -67,7 +67,7 @@ function renderStatus(info, webport, safe_url, version) {
     const statusText = isRunning ? _('RUNNING') : _('NOT RUNNING');
     let html = String.format(
         '<em><span style="color:%s">%s <strong>%s - %s %s - %s</strong></span></em>',
-        color, icon, _('Lucky'), _('Version'), version, statusText
+        color, icon, 'Lucky', _('Version'), version, statusText
     );
 
     if (isRunning && info.pid)
@@ -122,7 +122,7 @@ return view.extend({
         let m, s, o;
         const webport = uci.get('lucky', 'lucky', 'port') || '16601';
         const safeurl = uci.get('lucky', 'lucky', 'safe') || '';
-        const refresh = function() { return refreshStatus(webport, safeurl); };
+        const refresh = () => refreshStatus(webport, safeurl);
         const handleAction = function(ev) {
             const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
             if (action !== 'restart' && action !== 'stop')
@@ -134,7 +134,7 @@ return view.extend({
             });
         };
 
-        m = new form.Map('lucky', _('Lucky'),
+        m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
         s = m.section(form.TypedSection);
@@ -144,7 +144,7 @@ return view.extend({
                 E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
                 E('div', { 'style': 'text-align: right; font-style: italic;' },
                     E('span', {}, [
-                        _('© github '),
+                        '© github ',
                         E('a', { 'href': 'https://github.com/sirpdboy', 'target': '_blank',
                                  'style': 'text-decoration: none;' }, 'by sirpdboy')
                     ]))
@@ -180,7 +180,6 @@ return view.extend({
         };
 
         o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
-        o.default = '';
 
         o = s.option(form.Button, '_newpassword', _('ResetUser'),
                 _('Reset account and password to initial values'));
