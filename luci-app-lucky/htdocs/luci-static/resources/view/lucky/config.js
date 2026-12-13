@@ -37,8 +37,9 @@ const zh = {
 };
 const _ = (s) => zh[s] || s;
 
-/* Core version from -info; gates flags that exist only in v3+. */
-let coreVersion = '';
+/* -info is fetched once on load: version for the status bar and the v3 gate. */
+let luckyVersion = 'Unknown';
+let isV3 = false;
 
 async function checkProcess() {
     try {
@@ -61,36 +62,38 @@ const getLuckyInfo = rpc.declare({
     expect: { 'Info': {} }
 });
 
-function loadLuckyVer() {
-    return L.resolveDefault(getLuckyInfo(), {}).then(function(res) {
-        return res.Version || 'Unknown';
+/* Snapshot of the UCI values the form can write, used to tell which options
+   actually changed on save. */
+function uciSnapshot() {
+    return {
+        enabled: uci.get('lucky', 'lucky', 'enabled') || '0',
+        port: uci.get('lucky', 'lucky', 'port') || '16601',
+        configdir: uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky',
+        safe: uci.get('lucky', 'lucky', 'safe') || '',
+        allowwan: uci.get('lucky', 'lucky', 'allowwan') || '0'
+    };
+}
+
+/* SafeURL and the admin port only take effect after a restart: init.d's
+   -setconf writes the config file, then procd starts a fresh instance.
+   The v3 WAN switch is a true runtime flag, so send it after the restart. */
+function applyAfterSave(conf) {
+    return fs.exec('/etc/init.d/lucky', ['restart']).then(function() {
+        if (!isV3)
+            return null;
+        return fs.exec('/usr/bin/lucky',
+            ['-rSetAllowInternetaccess', conf.allowwan === '1' ? 'true' : 'false',
+             '-cd', conf.configdir]);
     });
 }
 
-/* Official -r* flags act on the running core. 2.x lacks -rSetSafeURL and
-   -rSetAllowInternetaccess; if any call fails, fall back to a full restart
-   so init.d's -setconf still applies the saved values. */
-function applyRuntime() {
-    const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
-    const port = uci.get('lucky', 'lucky', 'port') || '16601';
-    const safe = uci.get('lucky', 'lucky', 'safe') || '';
-    const cmds = [
-        ['-rSetHttpAdminPort', port, '-cd', configdir],
-        ['-rSetSafeURL', safe, '-cd', configdir]
-    ];
-    if (parseInt(coreVersion, 10) >= 3) {
-        const wan = uci.get('lucky', 'lucky', 'allowwan') || '0';
-        cmds.push(['-rSetAllowInternetaccess', wan === '1' ? 'true' : 'false', '-cd', configdir]);
-    }
-    return cmds.reduce(function(chain, args) {
-        return chain.then(function(ok) {
-            return fs.exec('/usr/bin/lucky', args).then(function(res) {
-                return ok && res.code === 0;
-            }, function() { return false; });
-        });
-    }, Promise.resolve(true)).then(function(ok) {
-        return ok ? null : fs.exec('/etc/init.d/lucky', ['restart']);
-    });
+async function runCoreFlag(flag, okMsg) {
+    try {
+        const conf = uciSnapshot();
+        const res = await fs.exec('/usr/bin/lucky', [flag, '-cd', conf.configdir]);
+        if (res.code === 0)
+            alert(_('SUCCESS:') + '\n' + okMsg);
+    } catch (err) { }
 }
 
 function renderStatus(info, webport, safe_url, version) {
@@ -127,11 +130,12 @@ function renderStatus(info, webport, safe_url, version) {
     return html;
 }
 
-function refreshStatus(webport, safe_url) {
-    return Promise.all([checkProcess(), loadLuckyVer()]).then(function(res) {
+function refreshStatus() {
+    return checkProcess().then(function(info) {
+        const conf = uciSnapshot();
         var view = document.getElementById('service_status');
         if (view)
-            view.innerHTML = renderStatus(res[0], webport, safe_url, res[1]);
+            view.innerHTML = renderStatus(info, conf.port, conf.safe, luckyVersion);
     }).catch(function(err) {
         console.error('Poll error:', err);
     });
@@ -143,36 +147,15 @@ return view.extend({
             uci.load('lucky'),
             L.resolveDefault(getLuckyInfo(), {})
         ]).then(function(res) {
-            coreVersion = (res[1] && res[1].Version) || '';
+            luckyVersion = (res[1] && res[1].Version) || 'Unknown';
+            isV3 = parseInt(luckyVersion, 10) >= 3;
         });
-    },
-
-    handleResetUser: async function() {
-        try {
-            const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
-            const res = await fs.exec('/usr/bin/lucky', ['-rResetUser', '-cd', configdir]);
-            if (res.code === 0)
-                alert(_('SUCCESS:') + '\n' + _('Username and password reset successfully to 666'));
-        } catch (err) { }
-    },
-
-    handleDisable2FA: async function() {
-        try {
-            const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
-            const res = await fs.exec('/usr/bin/lucky', ['-rDisable2FA', '-cd', configdir]);
-            if (res.code === 0)
-                alert(_('SUCCESS:') + '\n' + _('2FA verification disabled'));
-        } catch (err) { }
     },
 
     render: function() {
         let m, s, o;
-        const webport = uci.get('lucky', 'lucky', 'port') || '16601';
-        const safeurl = uci.get('lucky', 'lucky', 'safe') || '';
-        const refresh = () => refreshStatus(
-            uci.get('lucky', 'lucky', 'port') || '16601',
-            uci.get('lucky', 'lucky', 'safe') || ''
-        );
+        let beforeSave = uciSnapshot();
+        const refresh = refreshStatus;
         const handleAction = function(ev) {
             const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
             if (action !== 'restart' && action !== 'stop')
@@ -187,12 +170,18 @@ return view.extend({
         m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
-        // ucitrack is registered by uci-defaults on first install only; apply
-        // the official runtime flags explicitly so saved UCI values always land.
+        // ucitrack is registered by uci-defaults on first install only. Any
+        // change except 'enabled' needs an explicit restart so init.d's -setconf
+        // reapplies the values; 'enabled' alone is left to the UCI trigger.
         const origHandleSave = m.handleSave;
         m.handleSave = function(ev) {
             return Promise.resolve(origHandleSave.call(this, ev)).then(function() {
-                return applyRuntime().then(refresh);
+                const after = uciSnapshot();
+                const needRestart = Object.keys(after).some(function(k) {
+                    return k !== 'enabled' && String(after[k]) !== String(beforeSave[k]);
+                });
+                beforeSave = after;
+                return (needRestart ? applyAfterSave(after) : Promise.resolve()).then(refresh);
             });
         };
 
@@ -240,8 +229,8 @@ return view.extend({
 
         o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
 
-        // -rSetAllowInternetaccess exists in v3+ cores only.
-        if (parseInt(coreVersion, 10) >= 3) {
+        // These runtime flags exist in v3+ cores only.
+        if (isV3) {
             o = s.option(form.Flag, 'allowwan', _('Allow Internet Access'),
                     _('Runtime WAN switch for the admin panel (core v3+ only)'));
             o.rmempty = false;
@@ -251,12 +240,15 @@ return view.extend({
                 _('Reset account and password to initial values'));
         o.inputtitle = _('ResetUser');
         o.inputstyle = 'apply';
-        o.onclick = L.bind(this.handleResetUser, this);
+        o.onclick = () => runCoreFlag('-rResetUser',
+                _('Username and password reset successfully to 666'));
 
-        o = s.option(form.Button, '_disable2fa', _('Disable 2FA'));
-        o.inputtitle = _('Disable 2FA');
-        o.inputstyle = 'apply';
-        o.onclick = L.bind(this.handleDisable2FA, this);
+        if (isV3) {
+            o = s.option(form.Button, '_disable2fa', _('Disable 2FA'));
+            o.inputtitle = _('Disable 2FA');
+            o.inputstyle = 'apply';
+            o.onclick = () => runCoreFlag('-rDisable2FA', _('2FA verification disabled'));
+        }
 
         return m.render();
     }

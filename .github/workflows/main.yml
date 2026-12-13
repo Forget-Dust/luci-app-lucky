@@ -48,7 +48,6 @@ jobs:
               f.write(f'variants={json.dumps(variants)}\n')
           print(f'versions={versions}')
           print(f'variants={variants}')
-          print(f'combinations={len(versions) * len(variants)}')
           PY
 
   build:
