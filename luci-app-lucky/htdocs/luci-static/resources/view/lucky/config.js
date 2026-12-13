@@ -38,6 +38,7 @@ const _ = (s) => zh[s] || s;
 /* -info is fetched once on load: version for the status bar and the v3 gate. */
 let luckyVersion = 'Unknown';
 let isV3 = false;
+let pendingRestart = false;
 
 async function checkProcess() {
     try {
@@ -70,13 +71,12 @@ function uciSnapshot() {
     };
 }
 
-/* map.save() stages UCI changes; ui.changes.apply() commits them later.
-   init.d reads /etc/config/lucky, so commit first or sync_conf re-applies
-   the OLD SafeURL/port. */
-function applyAfterSave(conf) {
-    return L.resolveDefault(fs.exec('/sbin/uci', ['commit', 'lucky']), {}).then(function() {
-        return fs.exec('/etc/init.d/lucky', ['restart']);
-    }).then(function() {
+/* handleSaveApply's ui.changes.apply() commits via ubus and triggers a
+   ucitrack reload BEFORE this hook. Restart last: sync_conf must be the
+   final write to Lucky's config, like a manual /etc/init.d/lucky restart. */
+function applyAfterSave() {
+    const conf = uciSnapshot();
+    return fs.exec('/etc/init.d/lucky', ['restart']).then(function() {
         if (!isV3)
             return null;
         return fs.exec('/usr/bin/lucky',
@@ -150,6 +150,15 @@ return view.extend({
         });
     },
 
+    handleSaveApply: function() {
+        return Promise.resolve(this.super('handleSaveApply', arguments)).then(function() {
+            if (!pendingRestart)
+                return refreshStatus();
+            pendingRestart = false;
+            return applyAfterSave().then(refreshStatus);
+        });
+    },
+
     render: function() {
         let m, s, o;
         let beforeSave = uciSnapshot();
@@ -167,16 +176,16 @@ return view.extend({
         m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
-        // Both page buttons end in map.save(); hook there instead of the view.
+        // Record the change here; the restart runs in handleSaveApply after
+        // ui.changes.apply(), otherwise ucitrack's reload overrides sync_conf.
         const origSave = m.save;
         m.save = function() {
             return Promise.resolve(origSave.apply(this, arguments)).then(function() {
                 const after = uciSnapshot();
-                const needRestart = Object.keys(after).some(function(k) {
+                pendingRestart = Object.keys(after).some(function(k) {
                     return String(after[k]) !== String(beforeSave[k]);
                 });
                 beforeSave = after;
-                return (needRestart ? applyAfterSave(after) : Promise.resolve()).then(refreshStatus);
             });
         };
 
