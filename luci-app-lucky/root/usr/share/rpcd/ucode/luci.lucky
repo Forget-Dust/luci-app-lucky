@@ -7,7 +7,7 @@
 
 'use strict';
 
-import { access, popen } from 'fs';
+import { access, popen, readfile, writefile } from 'fs';
 
 /* Quote a value passed to a shell command */
 function shellquote(s) {
@@ -41,36 +41,95 @@ function read_info() {
 	}
 }
 
+/* lucky -baseConfInfo returns ProgramConfigure; AllowInternetaccess lives in BaseConfigure */
+function read_base() {
+	if (!access('/usr/bin/lucky'))
+		return {};
+	let fd = popen('/usr/bin/lucky -baseConfInfo -cd /etc/lucky 2>/dev/null');
+	if (!fd)
+		return {};
+	let raw = fd.read('all');
+	fd.close();
+	if (!length(raw))
+		return {};
+	try {
+		return json(raw);
+	} catch (e) {
+		return {};
+	}
+}
+
+/*
+ * 外网开关不能用 -setconf -key AllowInternetaccess：官方 LuCI 3.0.0-31
+ * 走的是 /usr/libexec/lucky-call set-internet（由内核包提供），
+ * 在线控制则调用 /usr/bin/lucky -rSetAllowInternetaccess。
+ * 老内核两者都没有时，退回直接改 lucky_base.lkcf 里的布尔字段。
+ */
+function set_internet(val) {
+	if (access('/usr/libexec/lucky-call')) {
+		let rc = system(`/usr/libexec/lucky-call set-internet ${val} >/dev/null 2>&1`);
+		return { code: rc, error: rc ? 'lucky-call set-internet failed' : null };
+	}
+
+	let rc = system(`/usr/bin/lucky -rSetAllowInternetaccess ${val} -cd /etc/lucky >/dev/null 2>&1`);
+	if (rc == 0)
+		return { code: 0, error: null };
+
+	/* 老内核：只在文件确为纯文本 JSON 且含该键时改写，避免破坏加密/二进制配置 */
+	let path = '/etc/lucky/lucky_base.lkcf';
+	let raw = readfile(path);
+	if (!length(raw) || index(raw, '"AllowInternetaccess"') < 0)
+		return { code: 254, error: 'no supported internet-access control channel' };
+
+	let out = replace(raw, /("AllowInternetaccess"[[:space:]]*:[[:space:]]*)(true|false)/, `$1${val}`);
+	if (out == raw)
+		return { code: 253, error: 'AllowInternetaccess field not found in lucky_base.lkcf' };
+
+	let written = writefile(path, out);
+	if (written != length(out))
+		return { code: 252, error: 'failed to write lucky_base.lkcf' };
+
+	return { code: 0, error: null };
+}
+
 /* Push UCI settings into the Lucky config without touching the lucky package */
 function apply_conf() {
 	if (!access('/usr/bin/lucky'))
-		return 255;
+		return { code: 255, error: 'lucky not found' };
 
 	let port = uci_get('lucky.lucky.port', '16601');
 	let safe = uci_get('lucky.lucky.safe', '');
 	let allow = uci_get('lucky.lucky.allowinternet', '0');
 	let code = 0;
+	let error = null;
 	let rc = 0;
 
+	function fail(rc, msg) {
+		if (rc != 0) {
+			code = rc;
+			error = error ? error + '; ' + msg : msg;
+		}
+	}
+
 	rc = system(`/usr/bin/lucky -setconf -key AdminWebListenPort -value ${shellquote(port)} -cd /etc/lucky >/dev/null 2>&1`);
-	if (rc != 0) code = rc;
+	fail(rc, 'set port failed');
 
 	if (length(safe))
 		rc = system(`/usr/bin/lucky -setconf -key SafeURL -value ${shellquote(safe)} -cd /etc/lucky >/dev/null 2>&1`);
 	else
 		rc = system('/usr/bin/lucky -rCancelSafeURL -cd /etc/lucky >/dev/null 2>&1');
-	if (rc != 0) code = rc;
+	fail(rc, 'set safe url failed');
 
-	rc = system(`/usr/bin/lucky -setconf -key AllowInternetaccess -value ${allow == '1' ? 'true' : 'false'} -cd /etc/lucky >/dev/null 2>&1`);
-	if (rc != 0) code = rc;
+	let ir = set_internet(allow == '1' ? 'true' : 'false');
+	fail(ir.code, ir.error || 'set internet access failed');
 
-	return code;
+	return { code: code, error: error };
 }
 
 const methods = {
 	get_status: {
 		call: function() {
-			let st = { running: false, pid: null, version: 'Unknown' };
+			let st = { running: false, pid: null, version: 'Unknown', allowinternet: null };
 			let fd = popen('/bin/pidof lucky 2>/dev/null');
 			if (fd) {
 				let pids = trim(fd.read('all'));
@@ -82,13 +141,18 @@ const methods = {
 			}
 			let info = read_info();
 			st.version = info.Version || info.version || 'Unknown';
+
+			let base = read_base();
+			let conf = base.BaseConfigure || {};
+			if (type(conf.AllowInternetaccess) == 'bool')
+				st.allowinternet = conf.AllowInternetaccess;
 			return st;
 		}
 	},
 
 	apply_settings: {
 		call: function() {
-			return { result: { code: apply_conf() } };
+			return { result: apply_conf() };
 		}
 	},
 
@@ -99,11 +163,12 @@ const methods = {
 			if (action != 'start' && action != 'stop' && action != 'restart')
 				return { result: { code: 255, error: 'invalid action' } };
 
+			let conf = { code: 0, error: null };
 			if (action != 'stop')
-				apply_conf();
+				conf = apply_conf();
 
 			let code = system(`/etc/init.d/lucky ${action} >/dev/null 2>&1`);
-			return { result: { code: code, action: action } };
+			return { result: { code: code || conf.code, action: action, conf: conf } };
 		}
 	}
 };

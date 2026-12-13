@@ -46,12 +46,17 @@ function renderStatus(st) {
     let statusText = running ? _('RUNNING') : _('NOT RUNNING');
     let color = running ? 'green' : 'red';
     let icon = running ? '✓' : '✗';
+    let allow = st && st.allowinternet;
+    let accessText = allow === null || allow === undefined
+        ? _('Not reported by this core')
+        : (allow ? _('Allowed') : _('Local access only'));
 
     return String.format(
-        '<em>%s <strong>%s</strong> | %s %s <span style="color:%s">%s %s</span> | %s <strong>%s</strong></em>',
+        '<em>%s <strong>%s</strong> | %s %s <span style="color:%s">%s %s</span> | %s <strong>%s</strong> | %s <strong>%s</strong></em>',
         _('Version'), version,
         _('Lucky'), _('Status'), color, icon, statusText,
-        _('PID'), pid
+        _('PID'), pid,
+        _('Internet Access'), accessText
     );
 }
 
@@ -77,6 +82,10 @@ function doAction(action) {
         let result = (res && res.result) || {};
         if (result.code && result.code !== 0)
             ui.addNotification(null, E('p', {}, _('Service action failed') + ': ' + clean(result.error)));
+        let conf = result.conf || {};
+        if (conf.code && conf.code !== 0)
+            ui.addNotification(null,
+                E('p', {}, _('Configuration apply failed') + ': ' + clean(conf.error)));
         return refreshStatus();
     });
 }
@@ -90,7 +99,13 @@ return view.extend({
     handleSaveApply: function(ev, mode) {
         return this.handleSave(ev)
             .then(function() { return L.resolveDefault(applySettings(), {}); })
-            .then(function() { return ui.changes.apply(mode == '0'); });
+            .then(function(res) {
+                let r = (res && res.result) || {};
+                if (r.code && r.code !== 0)
+                    ui.addNotification(null,
+                        E('p', {}, _('Configuration apply failed') + ': ' + (clean(r.error) || r.code)));
+                return ui.changes.apply(mode == '0');
+            });
     },
 
     handleResetUser: function() {

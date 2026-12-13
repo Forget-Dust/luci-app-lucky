@@ -11,14 +11,22 @@ PKG_VERSION:=3.0.3
 PKG_RELEASE:=16
 
 LUCI_TITLE:=LuCI Support for Dynamic lucky Client
-# 阶段一（仅 LuCI 测试，测试机已装 lucky）：改成 LUCI_DEPENDS:=
-# 阶段二（LuCI 稳定后联合构建 lucky）：恢复 +lucky
-LUCI_DEPENDS:=+lucky
+# 本仓库只提供 LuCI 界面包：无 +lucky 构建期依赖。
+# 内核二进制 /usr/bin/lucky 与 /etc/init.d/lucky 由设备上已安装的 Lucky 内核包提供。
+LUCI_DEPENDS:=
 LUCI_PKGARCH:=all
 
 # 中文翻译已内置于 root/usr/lib/lua/luci/i18n/lucky.zh-cn.lmo，
 # 源码中不再保留 po/ 目录，因此不会额外生成 luci-i18n-lucky-zh-cn 包，
 # 一次编译只产出 luci-app-lucky 一个文件。
+#
+# UCI 配置路径 /etc/config/lucky 由 root/etc/config/lucky 提供：
+# menu.d 的 depends.uci.lucky 与界面 uci.load('lucky') 都依赖它，
+# 因此即便本仓库不构建内核包，界面也不会因缺少配置而失效。
+define Package/$(PKG_NAME)/conffiles
+/etc/config/lucky
+endef
+
 define Package/$(PKG_NAME)/postinst
 [ -n "$${IPKG_INSTROOT}" ] || { \
 	rm -f /tmp/luci-indexcache.*; \

@@ -1,33 +1,34 @@
 name: Build Packages
 
-# 阶段一：仅构建 luci-app-lucky（默认）。
-# 架构只保留 arm64（aarch64_generic 代表）与 x86_64。
-# 待 LuCI 界面测试稳定后，手动 dispatch 选择 lucky 或两者联合构建。
+# 仅构建 luci-app-lucky。仓库不含 lucky 内核包，内核由设备侧另行安装。
+# LUCI_PKGARCH:=all，产物架构通用，不按架构重复构建；x86_64 仅作 SDK 载体。
+# 只按 SDK 各编一次（openwrt-24.10 -> ipk，SNAPSHOT -> apk）。
+#
+# 命名：job / 产物 / 归档统一为 x86_64-openwrt-24（24.10）或 x86_64-openwrt-25（SNAPSHOT）。
+# 只有显示名做映射，matrix.sdk 原值仍要传给 SDK action，不能改。
+# Release 上传只在 tag 触发、或 dispatch 填了 tag 时执行；dispatch 的 ref 是分支，
+# 没有 tag 可推导，否则 ncipollo/release-action 会报 "No tag found in ref or input!"。
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: '构建目标（阶段一保持默认 luci-app-lucky）'
-        required: true
-        default: 'luci-app-lucky'
-        type: choice
-        options:
-          - luci-app-lucky
-          - lucky
-          - luci-app-lucky lucky
+      tag:
+        description: '可选：填写 tag（如 v3.0.3）才会上传 Release；留空则只出 Artifacts'
+        required: false
+        default: ''
   push:
     tags:
       - v*
 
 jobs:
   build:
-    name: Build ${{ matrix.arch }}-${{ matrix.sdk }}
+    name: ${{ matrix.arch }}-openwrt-${{ matrix.sdk == 'SNAPSHOT' && '25' || '24' }}
     runs-on: ubuntu-latest
+    env:
+      LABEL: ${{ matrix.arch }}-openwrt-${{ matrix.sdk == 'SNAPSHOT' && '25' || '24' }}
     strategy:
       fail-fast: false
       matrix:
         arch:
-          - aarch64_generic
           - x86_64
         sdk:
           - openwrt-24.10
@@ -42,25 +43,28 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
           FEEDNAME: packages_ci
-          PACKAGES: ${{ inputs.target || 'luci-app-lucky' }}
+          PACKAGES: luci-app-lucky
           NO_REFRESH_CHECK: true
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.arch }}-${{ matrix.sdk }}
+          name: ${{ env.LABEL }}
           path: |
             bin/packages/${{ matrix.arch }}/packages_ci/*.apk
             bin/packages/${{ matrix.arch }}/packages_ci/*.ipk
       - name: Create release archive
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
         run: |
-          tar -zcvf ${{ matrix.sdk }}-${{ matrix.arch }}.tar.gz -C bin/packages/${{ matrix.arch }}/ packages_ci
+          tar -zcvf $LABEL.tar.gz -C bin/packages/${{ matrix.arch }}/ packages_ci
       - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
         uses: ncipollo/release-action@v1
         with:
-          name: ${{ github.ref_name }}
+          tag: ${{ inputs.tag || github.ref_name }}
+          name: ${{ inputs.tag || github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
           allowUpdates: true
           replacesArtifacts: true
           prerelease: false
-          artifacts: "${{ matrix.sdk }}-${{ matrix.arch }}.tar.gz"
+          artifacts: "${{ env.LABEL }}.tar.gz"

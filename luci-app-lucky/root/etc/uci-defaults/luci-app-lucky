@@ -1,5 +1,13 @@
 #!/bin/sh
-# 默认启用 lucky，并注册主包内置的简体中文翻译
+# 确保 UCI 配置路径存在、默认启用 lucky，并注册主包内置的简体中文翻译
+
+[ -f /etc/config/lucky ] || cat > /etc/config/lucky <<'EOF'
+config lucky 'lucky'
+	option enabled '1'
+	option port '16601'
+	option configdir '/etc/lucky'
+	option allowinternet '0'
+EOF
 
 uci -q get lucky.lucky >/dev/null || uci -q set lucky.lucky='lucky'
 uci -q set lucky.lucky.enabled='1'
