@@ -170,12 +170,13 @@ return view.extend({
         m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
-        // ucitrack is registered by uci-defaults on first install only. Any
-        // change except 'enabled' needs an explicit restart so init.d's -setconf
-        // reapplies the values; 'enabled' alone is left to the UCI trigger.
-        const origHandleSave = m.handleSave;
-        m.handleSave = function(ev) {
-            return Promise.resolve(origHandleSave.call(this, ev)).then(function() {
+        // Page buttons call the view's handleSave/handleSaveApply, both of which
+        // end in map.save(). Hook there so either button is covered; ucitrack is
+        // only registered on first install, so restart explicitly for any change
+        // except 'enabled' (left to the UCI trigger).
+        const origSave = m.save;
+        m.save = function() {
+            return Promise.resolve(origSave.apply(this, arguments)).then(function() {
                 const after = uciSnapshot();
                 const needRestart = Object.keys(after).some(function(k) {
                     return k !== 'enabled' && String(after[k]) !== String(beforeSave[k]);
