@@ -45,25 +45,40 @@ LOG(){
 	logger -t lucky -p warn "$1"
 }
 
+# -setconf writes the config file offline; the new procd instance reads it on
+# start. Runtime -r* flags are sent by the LuCI view after save.
+sync_conf() {
+	local want got
+
+	$PROG -setconf -key AdminWebListenPort -value $1 -cd $CONFDIR
+	$PROG -setconf -key SafeURL -value "$2" -cd $CONFDIR
+	# Only v3+ cores have this key; UCI option exists only on those installs.
+	[ -n "$3" ] && $PROG -setconf -key AllowInternetaccess -value "$3" -cd $CONFDIR
+
+	# Lucky normalizes SafeURL to /<name>; compare with leading slashes stripped.
+	want=$(printf '%s' "$2" | sed 's|^/*||')
+	got=$($PROG -baseConfInfo -cd $CONFDIR 2>/dev/null |
+		sed -n 's/.*"SafeURL"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' |
+		sed 's|^/*||')
+	[ "x$want" = "x$got" ] || LOG "SafeURL sync mismatch: UCI='$2' lucky='$got'"
+}
+
 start_service() {
-	local enabled port safeurl delay uptime
+	local enabled port safeurl delay uptime wan
 
 	enabled=$(uci -q get $CONF.$CONF.enabled ) || enabled="0"
 	port=$(uci -q get $CONF.$CONF.port ) || port="16601"
 	safeurl=$(uci -q get $CONF.$CONF.safe ) || safeurl=""
 	delay=$(uci -q get $CONF.$CONF.delay ) || delay="5"
+	wan=$(uci -q get $CONF.$CONF.allowwan ) || wan=""
+	case "x$wan" in x1) wan="true" ;; x0) wan="false" ;; *) wan="" ;; esac
 
 	check_confdir_link || return 1
 	[ "x$enabled" = "x1" ] || return 1
 	read uptime < /proc/uptime
 	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
 
-	$PROG -setconf -key AdminWebListenPort -value $port -cd $CONFDIR
-	if [ -z "$safeurl" ] ; then
-		$PROG -rCancelSafeURL
-	else
-		$PROG -setconf -key SafeURL -value "$safeurl" -cd $CONFDIR
-	fi
+	sync_conf "$port" "$safeurl" "$wan"
 
 	procd_open_instance
 	procd_set_param command $PROG

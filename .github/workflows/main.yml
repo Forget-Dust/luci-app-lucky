@@ -84,7 +84,7 @@ jobs:
       # Artifact/tar: V<core>_<variant>_<arch>_<format>
       #   V2.27.2_lucky_docker_aarch64_generic_ipk
       #   V2.27.2_lucky_docker_aarch64_generic_apk
-      # Inside: luci-app-lucky_3.0.3-r15.ipk, lucky_V2.27.2_aarch64_generic.ipk
+      # Inside: luci-app-lucky_3.0.3-r15.<fmt>, lucky_V2.27.2_aarch64_generic.<fmt>
       - name: Prepare artifacts
         run: |
           pkgver=$(sed -n 's/^PKG_VERSION:=//p' luci-app-lucky/Makefile | tr -d ' \r')
@@ -94,12 +94,13 @@ jobs:
           core="${vcore}_${{ matrix.arch }}"
           echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
+          # SDK names: ipk "name_ver_arch.ipk", apk "name-ver.apk"; match both.
           for ext in ipk apk; do
-            for f in "$d"/luci-app-lucky_*."$ext"; do
+            for f in "$d"/luci-app-lucky[_-]*."$ext"; do
               [ -e "$f" ] || continue
               [ "$f" = "$d/luci-app-lucky_${pv}.${ext}" ] || mv "$f" "$d/luci-app-lucky_${pv}.${ext}"
             done
-            for f in "$d"/lucky_*."$ext"; do
+            for f in "$d"/lucky[_-]*."$ext"; do
               [ -e "$f" ] || continue
               [ "$f" = "$d/lucky_${core}.${ext}" ] || mv "$f" "$d/lucky_${core}.${ext}"
             done

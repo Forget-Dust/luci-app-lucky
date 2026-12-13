@@ -29,9 +29,16 @@ const zh = {
     'Set an installation access path, eg:sirpdboy': '设置一个安装访问路径，如:sirpdboy',
     'Version': '版本',
     'Restart': '重启',
-    'Stop': '停止'
+    'Stop': '停止',
+    'Allow Internet Access': '外网访问',
+    'Runtime WAN switch for the admin panel (core v3+ only)': '实时开关后台外网访问（仅核心 v3 以上支持）',
+    'Disable 2FA': '禁用2FA验证',
+    '2FA verification disabled': '已禁用2FA验证'
 };
 const _ = (s) => zh[s] || s;
+
+/* Core version from -info; gates flags that exist only in v3+. */
+let coreVersion = '';
 
 async function checkProcess() {
     try {
@@ -57,6 +64,32 @@ const getLuckyInfo = rpc.declare({
 function loadLuckyVer() {
     return L.resolveDefault(getLuckyInfo(), {}).then(function(res) {
         return res.Version || 'Unknown';
+    });
+}
+
+/* Official -r* flags act on the running core. 2.x lacks -rSetSafeURL and
+   -rSetAllowInternetaccess; if any call fails, fall back to a full restart
+   so init.d's -setconf still applies the saved values. */
+function applyRuntime() {
+    const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
+    const port = uci.get('lucky', 'lucky', 'port') || '16601';
+    const safe = uci.get('lucky', 'lucky', 'safe') || '';
+    const cmds = [
+        ['-rSetHttpAdminPort', port, '-cd', configdir],
+        ['-rSetSafeURL', safe, '-cd', configdir]
+    ];
+    if (parseInt(coreVersion, 10) >= 3) {
+        const wan = uci.get('lucky', 'lucky', 'allowwan') || '0';
+        cmds.push(['-rSetAllowInternetaccess', wan === '1' ? 'true' : 'false', '-cd', configdir]);
+    }
+    return cmds.reduce(function(chain, args) {
+        return chain.then(function(ok) {
+            return fs.exec('/usr/bin/lucky', args).then(function(res) {
+                return ok && res.code === 0;
+            }, function() { return false; });
+        });
+    }, Promise.resolve(true)).then(function(ok) {
+        return ok ? null : fs.exec('/etc/init.d/lucky', ['restart']);
     });
 }
 
@@ -106,7 +139,12 @@ function refreshStatus(webport, safe_url) {
 
 return view.extend({
     load: function() {
-        return uci.load('lucky');
+        return Promise.all([
+            uci.load('lucky'),
+            L.resolveDefault(getLuckyInfo(), {})
+        ]).then(function(res) {
+            coreVersion = (res[1] && res[1].Version) || '';
+        });
     },
 
     handleResetUser: async function() {
@@ -118,11 +156,23 @@ return view.extend({
         } catch (err) { }
     },
 
+    handleDisable2FA: async function() {
+        try {
+            const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
+            const res = await fs.exec('/usr/bin/lucky', ['-rDisable2FA', '-cd', configdir]);
+            if (res.code === 0)
+                alert(_('SUCCESS:') + '\n' + _('2FA verification disabled'));
+        } catch (err) { }
+    },
+
     render: function() {
         let m, s, o;
         const webport = uci.get('lucky', 'lucky', 'port') || '16601';
         const safeurl = uci.get('lucky', 'lucky', 'safe') || '';
-        const refresh = () => refreshStatus(webport, safeurl);
+        const refresh = () => refreshStatus(
+            uci.get('lucky', 'lucky', 'port') || '16601',
+            uci.get('lucky', 'lucky', 'safe') || ''
+        );
         const handleAction = function(ev) {
             const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
             if (action !== 'restart' && action !== 'stop')
@@ -136,6 +186,15 @@ return view.extend({
 
         m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
+
+        // ucitrack is registered by uci-defaults on first install only; apply
+        // the official runtime flags explicitly so saved UCI values always land.
+        const origHandleSave = m.handleSave;
+        m.handleSave = function(ev) {
+            return Promise.resolve(origHandleSave.call(this, ev)).then(function() {
+                return applyRuntime().then(refresh);
+            });
+        };
 
         s = m.section(form.TypedSection);
         s.render = function() {
@@ -181,11 +240,23 @@ return view.extend({
 
         o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
 
+        // -rSetAllowInternetaccess exists in v3+ cores only.
+        if (parseInt(coreVersion, 10) >= 3) {
+            o = s.option(form.Flag, 'allowwan', _('Allow Internet Access'),
+                    _('Runtime WAN switch for the admin panel (core v3+ only)'));
+            o.rmempty = false;
+        }
+
         o = s.option(form.Button, '_newpassword', _('ResetUser'),
                 _('Reset account and password to initial values'));
         o.inputtitle = _('ResetUser');
         o.inputstyle = 'apply';
         o.onclick = L.bind(this.handleResetUser, this);
+
+        o = s.option(form.Button, '_disable2fa', _('Disable 2FA'));
+        o.inputtitle = _('Disable 2FA');
+        o.inputstyle = 'apply';
+        o.onclick = L.bind(this.handleDisable2FA, this);
 
         return m.render();
     }
