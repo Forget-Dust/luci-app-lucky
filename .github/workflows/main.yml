@@ -36,6 +36,11 @@ on:
           - ipk
           - apk
           - all
+      publish:
+        description: 'Publish artifacts to a GitHub Release (uncheck to keep them as Actions artifacts only)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -51,6 +56,7 @@ jobs:
       lucky_archs: ${{ steps.parse.outputs.lucky_archs }}
       lucky_multi: ${{ steps.parse.outputs.lucky_multi }}
       formats: ${{ steps.parse.outputs.formats }}
+      sdks: ${{ steps.parse.outputs.sdks }}
     steps:
       - name: Parse inputs
         id: parse
@@ -66,7 +72,7 @@ jobs:
 
           TARGETS = ['x86_64', 'aarch64_generic']
           FORMATS = ['ipk', 'apk']
-          # Common Linux archs; rarer ones (mips*, riscv64, ...) are free input.
+          SDK_FOR_FORMAT = {'ipk': 'SNAPSHOT', 'apk': 'openwrt-24.10'}
           ALL_ARCHS = ['x86_64', 'i386', 'arm64', 'armv7']
           ALIASES = {'x86': 'x86_64', 'amd64': 'x86_64', '386': 'i386'}
 
@@ -80,7 +86,7 @@ jobs:
           versions = parse(os.environ['RAW_VERSIONS'], 'version')
           variants = parse(os.environ['RAW_VARIANTS'], 'variant')
           target = os.environ['RAW_ARCHS'].strip()
-          targets = TARGETS[:] if target.lower() in ('all', 'both') else [target]
+          targets = TARGETS[:] if target.lower() == 'all' else [target]
           if any(x not in TARGETS for x in targets):
               raise SystemExit(f'invalid arch: {target}, choose from {TARGETS} or All')
           lucky = parse(os.environ['RAW_LUCKY_ARCHS'], 'lucky_arch')
@@ -90,21 +96,16 @@ jobs:
               lucky = [ALIASES.get(x.lower(), x) for x in lucky]
               lucky = list(dict.fromkeys(lucky))
           fmt = os.environ['RAW_FORMAT'].strip().lower()
-          formats = FORMATS[:] if fmt in ('all', 'both') else [fmt]
+          formats = FORMATS[:] if fmt == 'all' else [fmt]
           if any(x not in FORMATS for x in formats):
               raise SystemExit(f'invalid format: {fmt}, choose from {FORMATS} or all')
+          sdks = [SDK_FOR_FORMAT[x] for x in formats]
+          out = {'versions': versions, 'variants': variants, 'archs': targets,
+                 'lucky_archs': lucky, 'lucky_multi': len(lucky) > 1,
+                 'formats': formats, 'sdks': sdks}
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              f.write(f'versions={json.dumps(versions)}\n')
-              f.write(f'variants={json.dumps(variants)}\n')
-              f.write(f'archs={json.dumps(targets)}\n')
-              f.write(f'lucky_archs={json.dumps(lucky)}\n')
-              f.write(f'lucky_multi={json.dumps(len(lucky) > 1).lower()}\n')
-              f.write(f'formats={json.dumps(formats)}\n')
-          print(f'versions={versions}')
-          print(f'variants={variants}')
-          print(f'archs={targets}')
-          print(f'lucky_archs={lucky}')
-          print(f'formats={formats}')
+              for k, v in out.items():
+                  f.write(f'{k}={json.dumps(v)}\n')
           PY
 
   build:
@@ -118,9 +119,7 @@ jobs:
         variant: ${{ fromJSON(needs.setup.outputs.variants) }}
         lucky_arch: ${{ fromJSON(needs.setup.outputs.lucky_archs) }}
         arch: ${{ fromJSON(needs.setup.outputs.archs) }}
-        sdk:
-          - SNAPSHOT
-          - openwrt-24.10
+        sdk: ${{ fromJSON(needs.setup.outputs.sdks) }}
 
     steps:
       - uses: actions/checkout@v4
@@ -137,13 +136,7 @@ jobs:
           LUCKY_ARCH: ${{ matrix.lucky_arch }}
           NO_REFRESH_CHECK: true
 
-      # Artifact/tar: V<core>_<variant>_<arch>[_<lucky_arch>]_<format>
-      # The extra segment appears only when multiple binary archs were requested,
-      # so the default single-arch naming stays unchanged.
-      # Inside: luci-app-lucky_3.0.3-r15.<fmt>, lucky_V2.27.2_<arch>[_<lucky_arch>].<fmt>
       - name: Prepare artifacts
-        env:
-          FORMATS: ${{ join(fromJSON(needs.setup.outputs.formats), ' ') }}
         run: |
           pkgver=$(sed -n 's/^PKG_VERSION:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pkgrel=$(sed -n 's/^PKG_RELEASE:=//p' luci-app-lucky/Makefile | tr -d ' \r')
@@ -156,16 +149,15 @@ jobs:
           core="${vcore}_${{ matrix.arch }}${seg}"
           echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}${seg}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
-          # SDK names: ipk "name_ver_arch.ipk", apk "name-ver.apk"; match both.
-          for ext in $FORMATS; do
-            for f in "$d"/luci-app-lucky[_-]*."$ext"; do
-              [ -e "$f" ] || continue
-              [ "$f" = "$d/luci-app-lucky_${pv}.${ext}" ] || mv "$f" "$d/luci-app-lucky_${pv}.${ext}"
-            done
-            for f in "$d"/lucky[_-]*."$ext"; do
-              [ -e "$f" ] || continue
-              [ "$f" = "$d/lucky_${core}.${ext}" ] || mv "$f" "$d/lucky_${core}.${ext}"
-            done
+          ext=ipk
+          [ '${{ matrix.sdk }}' = 'SNAPSHOT' ] || ext=apk
+          for f in "$d"/luci-app-lucky[_-]*."$ext"; do
+            [ -e "$f" ] || continue
+            [ "$f" = "$d/luci-app-lucky_${pv}.${ext}" ] || mv "$f" "$d/luci-app-lucky_${pv}.${ext}"
+          done
+          for f in "$d"/lucky[_-]*."$ext"; do
+            [ -e "$f" ] || continue
+            [ "$f" = "$d/lucky_${core}.${ext}" ] || mv "$f" "$d/lucky_${core}.${ext}"
           done
 
       - name: Upload ipk artifacts
@@ -188,7 +180,7 @@ jobs:
   release:
     name: Publish V${{ matrix.version }}
     needs: [setup, build]
-    if: ${{ !cancelled() && needs.setup.result == 'success' }}
+    if: ${{ !cancelled() && needs.setup.result == 'success' && inputs.publish }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

@@ -19,8 +19,7 @@ EOF
 }
 }
 
-# v3 expects /etc/lucky.daji, v2 uses /etc/lucky. Never overwrite existing data;
-# full repair (broken links, wrong types) is done by /etc/init.d/lucky on start.
+# Never overwrite existing data; init.d repairs broken links at every start.
 [ -L /etc/lucky ] && [ ! -d /etc/lucky ] && rm -f /etc/lucky
 mkdir -p /etc/lucky || exit 1
 [ -L /etc/lucky.daji ] || [ -e /etc/lucky.daji ] || ln -s /etc/lucky /etc/lucky.daji || exit 1

@@ -1,5 +1,3 @@
-//   Copyright (C) 2021-2026 sirpdboy herboy2008@gmail.com https://github.com/sirpdboy/luci-app-lucky
-
 'use strict';
 'require form';
 'require poll';
@@ -62,11 +60,9 @@ const getLuckyInfo = rpc.declare({
     expect: { 'Info': {} }
 });
 
-/* Snapshot of the UCI values the form can write, used to tell which options
-   actually changed on save. */
+/* Only options whose change requires a restart; 'enabled' is left to UCI. */
 function uciSnapshot() {
     return {
-        enabled: uci.get('lucky', 'lucky', 'enabled') || '0',
         port: uci.get('lucky', 'lucky', 'port') || '16601',
         configdir: uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky',
         safe: uci.get('lucky', 'lucky', 'safe') || '',
@@ -74,9 +70,9 @@ function uciSnapshot() {
     };
 }
 
-/* map.save() only stages UCI changes; ui.changes.apply() commits them later.
-   init.d reads /etc/config/lucky with `uci -q get`, so commit first or a
-   restart here would re-apply the OLD SafeURL/port via sync_conf. */
+/* map.save() stages UCI changes; ui.changes.apply() commits them later.
+   init.d reads /etc/config/lucky, so commit first or sync_conf re-applies
+   the OLD SafeURL/port. */
 function applyAfterSave(conf) {
     return L.resolveDefault(fs.exec('/sbin/uci', ['commit', 'lucky']), {}).then(function() {
         return fs.exec('/etc/init.d/lucky', ['restart']);
@@ -157,40 +153,36 @@ return view.extend({
     render: function() {
         let m, s, o;
         let beforeSave = uciSnapshot();
-        const refresh = refreshStatus;
         const handleAction = function(ev) {
             const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
             if (action !== 'restart' && action !== 'stop')
                 return;
             ev.target.disabled = true;
-            fs.exec('/etc/init.d/lucky', [action]).then(refresh).catch(function(err) {
+            fs.exec('/etc/init.d/lucky', [action]).then(refreshStatus).catch(function(err) {
                 console.error('Lucky action failed:', err);
-                refresh();
+                refreshStatus();
             });
         };
 
         m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
-        // Page buttons call the view's handleSave/handleSaveApply, both of which
-        // end in map.save(). Hook there so either button is covered; ucitrack is
-        // only registered on first install, so restart explicitly for any change
-        // except 'enabled' (left to the UCI trigger).
+        // Both page buttons end in map.save(); hook there instead of the view.
         const origSave = m.save;
         m.save = function() {
             return Promise.resolve(origSave.apply(this, arguments)).then(function() {
                 const after = uciSnapshot();
                 const needRestart = Object.keys(after).some(function(k) {
-                    return k !== 'enabled' && String(after[k]) !== String(beforeSave[k]);
+                    return String(after[k]) !== String(beforeSave[k]);
                 });
                 beforeSave = after;
-                return (needRestart ? applyAfterSave(after) : Promise.resolve()).then(refresh);
+                return (needRestart ? applyAfterSave(after) : Promise.resolve()).then(refreshStatus);
             });
         };
 
         s = m.section(form.TypedSection);
         s.render = function() {
-            poll.add(refresh, 5);
+            poll.add(refreshStatus, 5);
             const bar = E('div', { class: 'cbi-section', id: 'status_bar' }, [
                 E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
                 E('div', { 'style': 'text-align: right; font-style: italic;' },
