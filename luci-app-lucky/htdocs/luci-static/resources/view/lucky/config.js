@@ -1,13 +1,34 @@
-//   Copyright (C) 2021-2026 sirpdboy herboy2008@gmail.com https://github.com/sirpdboy/luci-app-lucky
+//   Copyright (C) 2021-2026 sirpdboy herboy2008@gmail.com https://github.com/sirpdboy/luci-app-lucky 
 
 'use strict';
 'require form';
 'require poll';
 'require rpc';
 'require uci';
-'require ui';
 'require view';
 'require fs';
+
+/* Translation kept here so luci.mk does not emit a separate i18n package */
+const zh = {
+    'Lucky': 'Lucky大吉',
+    'ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666': 'IPv4/IPv6端口转发,动态域名服务,http/https反向代理，默认用户名密码666..',
+    'Collecting data...': '收集数据...',
+    'Set the Lucky access port': '设置访问端口',
+    'Config Directory': '配置目录',
+    'Set the Lucky configuration directory, eg:/etc/lucky': '设置 Lucky 配置目录，如：/etc/lucky',
+    'Config directory must be an absolute path': '配置目录必须为绝对路径',
+    'Safe entrance': '安全入口',
+    'Port must be between 1 and 65535': '端口范围1-65535之间',
+    'Open Web Interface': '打开WEB界面',
+    'RUNNING': '运行中',
+    'NOT RUNNING': '未运行',
+    'Username and password reset successfully to 666': '重置用户名和密码为666',
+    'SUCCESS:': '执行完成：',
+    'ResetUser': '重置用户密码',
+    'Reset account and password to initial values': '重置帐号和密码为初始值',
+    'Set an installation access path, eg:sirpdboy': '设置一个安装访问路径，如:sirpdboy'
+};
+const _ = (s) => zh[s] || s;
 
 async function checkProcess() {
     try {
@@ -32,29 +53,10 @@ async function checkProcess() {
     }
 }
 
-/* ---- rpcd / luci.lucky ---------------------------------------------------
- * get_Info      : lucky -info -cd <cd>          -> Info.Version（状态栏版本号）
- * set_ConfInfo  : lucky -setconf -key ... -value ... -cd <cd>
- * cancel_SafeURL: lucky -rCancelSafeURL -cd <cd>
- * cd 由「配置入口」(configdir) 提供，默认 /etc/lucky。
- * -------------------------------------------------------------------------- */
 const getLuckyConfig = rpc.declare({
     object: 'luci.lucky',
     method: 'get_Info',
-    params: [ 'cd' ],
     expect: { 'Info': {} }
-});
-
-const setConfInfo = rpc.declare({
-    object: 'luci.lucky',
-    method: 'set_ConfInfo',
-    params: [ 'key', 'value', 'cd' ]
-});
-
-const cancelSafeURL = rpc.declare({
-    object: 'luci.lucky',
-    method: 'cancel_SafeURL',
-    params: [ 'cd' ]
 });
 
 function getServiceStatus() {
@@ -64,7 +66,7 @@ function getServiceStatus() {
             if (res && res.running) {
                 isRunning = true;
             }
-        } catch (e) {
+        } catch (e) { 
             console.error('Service status error:', e);
         }
         return isRunning;
@@ -74,30 +76,11 @@ function getServiceStatus() {
     });
 }
 
-function loadLuckyVer(cd) {
-    return L.resolveDefault(getLuckyConfig(cd), {}).then(function(result) {
+function loadLuckyVer() {
+    return L.resolveDefault(getLuckyConfig(), {}).then(function(result) {
+        // console.debug('loadLuckyVer');
         return result.Version || 'Unknown';
     });
-}
-
-/* 读取表单当前值（用户可能尚未点「保存并应用」），回退到 UCI 已保存值 */
-function fieldValue(opt, fallback) {
-    const id = 'cbi-lucky-lucky-' + opt;
-    let el = document.getElementById(id);
-    if (!el) {
-        document.querySelectorAll('input[id]').forEach(function(i) {
-            if (i.id === id || i.id.slice(-(opt.length + 1)) === '-' + opt) {
-                el = i;
-            }
-        });
-    }
-    if (el && el.type === 'checkbox') {
-        return el.checked ? '1' : '0';
-    }
-    if (el && el.value !== undefined && el.value !== '') {
-        return el.value;
-    }
-    return uci.get('lucky', 'lucky', opt) || fallback;
 }
 
 function renderStatus(isRunning, webport, safe_url, version) {
@@ -111,76 +94,42 @@ function renderStatus(isRunning, webport, safe_url, version) {
 
     if (isRunning) {
         let buttonUrl = String.format('http://%s:%s/', window.location.hostname, webport);
+        
         if (safe_url && safe_url.trim() !== '') {
             buttonUrl = String.format('%s%s/', buttonUrl, safe_url);
         }
+        
         html += String.format(
             '<input class="cbi-button cbi-button-reload" type="button" style="margin-left: 20px" value="%s" onclick="window.open(\'%s\')">',
-            _('Open Web Interface'),
+            _('Open Web Interface'), 
             buttonUrl
         );
     }
-
+    
     return html;
-}
-
-/* 默认同步到 lucky：把当前配置写入核心配置（-setconf / -rCancelSafeURL）。
- * 由「保存」「保存并应用」自动触发，界面不显示任何入口；成功静默，失败仅提示。 */
-async function syncToLucky() {
-    const cd = fieldValue('configdir', '/etc/lucky');
-    const port = fieldValue('port', '16601');
-    const safe = fieldValue('safe', '');
-    try {
-        const r1 = await setConfInfo('AdminWebListenPort', port, cd);
-        if (!r1 || r1.status !== 0) {
-            throw new Error('AdminWebListenPort: ' + JSON.stringify(r1));
-        }
-        const r2 = (safe.trim() !== '')
-            ? await setConfInfo('SafeURL', safe, cd)
-            : await cancelSafeURL(cd);
-        if (!r2 || r2.status !== 0) {
-            throw new Error('SafeURL: ' + JSON.stringify(r2));
-        }
-    } catch (e) {
-        ui.addNotification(null,
-            E('p', {}, _('Sync config to Lucky failed') + ': ' + e), 'error');
-    }
-}
-
-/* 在 form.Map 的保存钩子上挂自动同步，不改变界面控件 */
-function hookAutoSync(map) {
-    ['handleSave', 'handleSaveApply'].forEach(function(name) {
-        if (typeof map[name] !== 'function') return;
-        const orig = map[name];
-        map[name] = function(ev) {
-            syncToLucky();
-            return orig.call(this, ev);
-        };
-    });
 }
 
 return view.extend({
     load: function() {
-        return Promise.all([
-            uci.load('lucky')
-        ]);
+        return uci.load('lucky');
     },
 
     handleResetUser: async function () {
     try {
+        // 检查文件权限
         const stat = await fs.stat('/usr/bin/lucky');
-        const result = await fs.exec('/usr/bin/lucky', ['-rResetUser', '-cd', '/etc/lucky']);
+        const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
+        const result = await fs.exec('/usr/bin/lucky', ['-rResetUser', '-cd', configdir]);
         if (result.code === 0) {
             alert(_('SUCCESS:') + '\n' + _('Username and password reset successfully to 666'));
-        }
+        } 
     } catch (error) { }
     },
-
-    render: function(data) {
+    render: function() {
         let m, s, o;
         let webport = uci.get('lucky', 'lucky', 'port') || '16601';
         let safeurl = uci.get('lucky', 'lucky', 'safe') || '';
-
+        
         m = new form.Map('lucky', _('Lucky'),
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
@@ -193,7 +142,7 @@ return view.extend({
             poll.add(function() {
                 return Promise.all([
                     L.resolveDefault(getServiceStatus()),
-                    L.resolveDefault(loadLuckyVer(uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky'))
+                    L.resolveDefault(loadLuckyVer())
                 ]).then(function(results) {
                     const [isRunning, version] = results;
                     var view = document.getElementById('service_status');
@@ -203,17 +152,17 @@ return view.extend({
                 }).catch(function(error) {
                     console.error('Poll error:', error);
                 });
-            }, 5);
-
+            }, 5); // 添加轮询间隔5秒
+            
             return E('div', { class: 'cbi-section', id: 'status_bar' }, [
-                E('div', { id: 'service_status' },
+                E('div', { id: 'service_status' }, 
                     E('p', {}, _('Collecting data...'))
                 ),
-                E('div', { 'style': 'text-align: right; font-style: italic;' }, [
+		E('div', { 'style': 'text-align: right; font-style: italic;' }, [
                     E('span', {}, [
                         _('© github '),
-                        E('a', {
-                            'href': 'https://github.com/sirpdboy',
+                        E('a', { 
+                            'href': 'https://github.com/sirpdboy', 
                             'target': '_blank',
                             'style': 'text-decoration: none;'
                         }, 'by sirpdboy')
@@ -239,26 +188,26 @@ return view.extend({
             return true;
         };
 
-        o = s.option(form.Value, 'safe', _('Safe entrance'),
-                _('Set an installation access path, eg:sirpdboy'));
-        o.default = '';
-        o.datatype = 'string';
-
-        /* 配置入口：lucky.config 里已有但未暴露的 configdir */
-        o = s.option(form.Value, 'configdir', _('Config Entry'),
-                _('Set the lucky configuration directory, eg:/etc/lucky'));
+        o = s.option(form.Value, 'configdir', _('Config Directory'),
+                _('Set the Lucky configuration directory, eg:/etc/lucky'));
         o.default = '/etc/lucky';
         o.rmempty = false;
         o.datatype = 'string';
+        o.validate = function(section_id, value) {
+            if (value && value.charAt(0) !== '/')
+                return _('Config directory must be an absolute path');
+            return true;
+        };
 
-        o = s.option(form.Button, '_newpassword', _('ResetUser'),
-                _('Reset account and password to initial values'));
-        o.inputtitle = _('ResetUser');
-        o.inputstyle = 'apply';
-        o.onclick = L.bind(this.handleResetUser, this, data);
+        o = s.option(form.Value, 'safe', _('Safe entrance'),_('Set an installation access path, eg:sirpdboy'));
+        o.default = '';
+        o.datatype = 'string';
 
-        /* 保存 / 保存并应用 时默认同步到 lucky，界面不显示入口 */
-        hookAutoSync(m);
+	o = s.option(form.Button, '_newpassword', _('ResetUser'),
+			_('Reset account and password to initial values'));
+	o.inputtitle = _('ResetUser');
+	o.inputstyle = 'apply';
+	o.onclick = L.bind(this.handleResetUser, this);
 
         return m.render();
     }

@@ -2,27 +2,48 @@
 /*
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * Copyright (C) 2021-2026  sirpdboy  <herboy2008@gmail.com> https://github.com/sirpdboy/luci-app-lucky
+ * Copyright (C) 2021-2026  sirpdboy  <herboy2008@gmail.com> https://github.com/sirpdboy/luci-app-lucky 
  */
 
 'use strict';
 
-import { access, error, lstat, popen, readfile, writefile } from 'fs';
+import { access, popen } from 'fs';
 
 /* Kanged from ucode/luci */
 function shellquote(s) {
 	return `'${replace(s, "'", "'\\''")}'`;
 }
 
-/* "Config Entry" (uci lucky.lucky.configdir) decides the -cd target.
- * Fall back to /etc/lucky when the caller omits it. */
-function confPath(req) {
-	return req.args?.cd ? shellquote(req.args.cd) : "'/etc/lucky'";
+/* Read lucky config dir from UCI, default /etc/lucky */
+function getConfigDir() {
+	const fd = popen('uci -q get lucky.lucky.configdir 2>/dev/null');
+	if (!fd)
+		return '/etc/lucky';
+	const out = fd.read('all');
+	fd.close();
+	const dir = out ? replace(split(out, '\n')[0], '\r', '') : '';
+	return length(dir) ? dir : '/etc/lucky';
+}
+
+/* Execute lucky and parse its JSON output */
+function readConf(cmd) {
+	const fd = popen(`/usr/bin/lucky ${cmd} -cd ${shellquote(getConfigDir())}`);
+	if (!fd)
+		return { ok: false, error: 'failed to execute lucky command' };
+	let out = fd.read('all');
+	fd.close();
+	if (!out || length(out) === 0)
+		return { ok: false, error: 'empty response' };
+	try {
+		return { ok: true, data: json(out) };
+	} catch (e) {
+		return { ok: false, error: 'JSON parse error: ' + e };
+	}
 }
 
 const methods = {
 	set_ConfInfo: {
-		args: { key: 'key', value: 'value', cd: 'cd' },
+		args: { key: 'key', value: 'value' },
 		call: function(req) {
 			if (!access('/usr/bin/lucky'))
 				return { status: 255, error: 'lucky not found' };
@@ -31,13 +52,14 @@ const methods = {
 				return { status: 255, error: 'missing key parameter' };
 
 			const key = shellquote(req.args.key);
-			const configPath = confPath(req);
+			const configPath = shellquote(getConfigDir());
 			let exit_code = 255;
-
+			
 			if (req.args.value !== null && req.args.value !== undefined) {
 				const value = shellquote(req.args.value);
 				exit_code = system(`/usr/bin/lucky -setconf -key ${key} -value ${value} -cd ${configPath}`);
 			} else {
+				// No value supplied: only pass the key
 				exit_code = system(`/usr/bin/lucky -setconf -key ${key} -cd ${configPath}`);
 			}
 
@@ -45,70 +67,21 @@ const methods = {
 		}
 	},
 
-	/* Empty SafeURL needs -rCancelSafeURL instead of -setconf */
-	cancel_SafeURL: {
-		args: { cd: 'cd' },
-		call: function(req) {
-			if (!access('/usr/bin/lucky'))
-				return { status: 255, error: 'lucky not found' };
-
-			const configPath = confPath(req);
-			const exit_code = system(`/usr/bin/lucky -rCancelSafeURL -cd ${configPath}`);
-			return { status: exit_code };
-		}
-	},
-
 	get_baseInfo: {
-		args: { cd: 'cd' },
-		call: function(req) {
+		call: function() {
 			if (!access('/usr/bin/lucky'))
 				return { ConfInfo: {}, error: 'lucky not found' };
-
-			const configPath = confPath(req);
-			const fd = popen(`/usr/bin/lucky -baseConfInfo -cd ${configPath}`);
-			if (fd) {
-				let config = fd.read('all');
-				fd.close();
-
-				if (!config || length(config) === 0)
-					return { ConfInfo: {}, error: 'empty response' };
-
-				try {
-					config = json(config);
-					return { ConfInfo: config };
-				} catch(e) {
-					return { ConfInfo: {}, error: 'JSON parse error: ' + e };
-				}
-			} else {
-				return { ConfInfo: {}, error: 'failed to execute lucky command' };
-			}
+			const r = readConf('-baseConfInfo');
+			return r.ok ? { ConfInfo: r.data } : { ConfInfo: {}, error: r.error };
 		}
 	},
 
 	get_Info: {
-		args: { cd: 'cd' },
-		call: function(req) {
+		call: function() {
 			if (!access('/usr/bin/lucky'))
 				return { Info: {}, error: 'lucky not found' };
-
-			const configPath = confPath(req);
-			const fd = popen(`/usr/bin/lucky -info -cd ${configPath}`);
-			if (fd) {
-				let config = fd.read('all');
-				fd.close();
-
-				if (!config || length(config) === 0)
-					return { Info: {}, error: 'empty response' };
-
-				try {
-					config = json(config);
-					return { Info: config };
-				} catch(e) {
-					return { Info: {}, error: 'JSON parse error: ' + e };
-				}
-			} else {
-				return { Info: {}, error: 'failed to execute lucky command' };
-			}
+			const r = readConf('-info');
+			return r.ok ? { Info: r.data } : { Info: {}, error: r.error };
 		}
 	}
 };

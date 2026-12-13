@@ -1,0 +1,4 @@
+config lucky 'lucky'
+	option port '16601'
+	option configdir '/etc/lucky'
+	option enabled '0'
