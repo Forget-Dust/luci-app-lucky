@@ -1,0 +1,83 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+msgid "Lucky"
+msgstr "Lucky大吉"
+
+msgid "Lucky Control panel"
+msgstr "Lucky操作台"
+
+msgid "ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666"
+msgstr "IPv4/IPv6端口转发,动态域名服务,http/https反向代理，默认用户名密码666.."
+
+msgid "Base Setting"
+msgstr "基本设置"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Collecting data..."
+msgstr "收集数据..."
+
+msgid "Set the Lucky access port"
+msgstr "设置访问端口"
+
+msgid "Port must be between 1 and 65535"
+msgstr "端口范围1-65535之间"
+
+msgid "Safe entrance"
+msgstr "安全入口"
+
+msgid "Set an installation access path, eg:sirpdboy"
+msgstr "设置一个安全访问路径，如:sirpdboy"
+
+msgid "Allow Internet Access"
+msgstr "外网可访问"
+
+msgid "Allow access to the Lucky admin panel from the Internet (AllowInternetaccess)"
+msgstr "允许从外网访问 Lucky 后台（对应配置项 AllowInternetaccess）"
+
+msgid "Version"
+msgstr "版本"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "PID"
+msgstr "PID"
+
+msgid "RUNNING"
+msgstr "运行中"
+
+msgid "NOT RUNNING"
+msgstr "未运行"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Start"
+msgstr "启动"
+
+msgid "Open Web Interface"
+msgstr "打开WEB界面"
+
+msgid "Service action failed"
+msgstr "服务操作失败"
+
+msgid "ResetUser"
+msgstr "重置用户密码"
+
+msgid "Reset account and password to initial values"
+msgstr "重置帐号和密码为初始值"
+
+msgid "Username and password reset successfully to 666"
+msgstr "重置用户名和密码为666"
+
+msgid "SUCCESS:"
+msgstr "执行完成："
+
+msgid "Lucky Service Not Running"
+msgstr "Lucky服务未启用"
