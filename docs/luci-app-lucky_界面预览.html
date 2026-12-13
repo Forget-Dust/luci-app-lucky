@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LuCI · luci-app-lucky 界面预览与修改锚点</title>
+<style>
+:root{
+  --blue:#3c6bb0; --blue-d:#2c538f; --bg:#eef1f5; --panel:#fff;
+  --line:#d8dee6; --text:#333; --muted:#7a8699; --green:#2e9e5b; --red:#d33;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.6 "WenQuanYi Micro Hei","Microsoft YaHei",Arial,sans-serif}
+a{color:var(--blue);text-decoration:none}
+/* ---------- 顶栏 ---------- */
+#topbar{height:46px;background:var(--blue);color:#fff;display:flex;align-items:center;padding:0 18px;gap:14px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+#topbar .brand{font-size:16px;font-weight:700;letter-spacing:.5px}
+#topbar .brand small{font-weight:400;opacity:.8;font-size:12px;margin-left:8px}
+#topbar .spacer{flex:1}
+.tbtn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);color:#fff;border-radius:4px;padding:5px 11px;cursor:pointer;font-size:12px}
+.tbtn:hover{background:rgba(255,255,255,.2)}
+.tbtn.on{background:#fff;color:var(--blue-d);border-color:#fff;font-weight:700}
+/* ---------- 布局 ---------- */
+#wrap{display:flex;min-height:calc(100vh - 46px)}
+#side{width:210px;background:#f7f9fc;border-right:1px solid var(--line);padding:14px 0;flex-shrink:0}
+#side .grp{font-size:11px;color:var(--muted);padding:8px 18px 4px;letter-spacing:1px}
+#side ul{list-style:none;margin:0;padding:0}
+#side li{padding:7px 18px 7px 26px;cursor:pointer;border-left:3px solid transparent;font-size:13px}
+#side li:hover{background:#eaf0f8}
+#side li.child{padding-left:40px;font-size:12.5px}
+#side li.active{background:#e3ecf8;border-left-color:var(--blue);color:var(--blue-d);font-weight:700}
+#side li .sub{color:var(--muted);font-size:11px}
+#main{flex:1;padding:18px 24px 60px;min-width:0}
+#viewbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+#viewbar h1{font-size:19px;margin:0;font-weight:600}
+#viewbar .crumb{color:var(--muted);font-size:12px}
+.pill{border:1px solid var(--line);background:#fff;border-radius:20px;padding:4px 13px;cursor:pointer;font-size:12px}
+.pill.on{background:var(--blue);border-color:var(--blue);color:#fff}
+/* ---------- LuCI 表单 ---------- */
+.cbi-map{background:var(--panel);border:1px solid var(--line);border-radius:5px;box-shadow:0 1px 2px rgba(0,0,0,.04);margin-bottom:16px;overflow:hidden}
+.cbi-map>h2{margin:0;padding:12px 16px;font-size:16px;border-bottom:1px solid var(--line);background:#fbfcfe}
+.cbi-map>.desc{padding:8px 16px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);background:#fbfcfe}
+.cbi-section{padding:10px 16px;border-bottom:1px solid #edf0f4}
+.cbi-section:last-child{border-bottom:0}
+.cbi-section>h3{display:none}
+table.cbi-table{width:100%;border-collapse:collapse}
+table.cbi-table td{padding:9px 8px;border-bottom:1px solid #f0f2f6;vertical-align:middle}
+table.cbi-table tr:last-child td{border-bottom:0}
+table.cbi-table td.label{width:190px;color:#444;font-weight:600}
+table.cbi-table td .hint{color:var(--muted);font-size:11.5px;font-weight:400;margin-top:2px}
+input[type=text],input[type=number]{border:1px solid #c7cfda;border-radius:3px;padding:5px 8px;font-size:13px;width:190px;font-family:inherit}
+input[type=checkbox]{width:16px;height:16px;vertical-align:middle;accent-color:var(--blue)}
+.cbi-button{border:1px solid #c7cfda;background:linear-gradient(#fff,#f2f4f7);border-radius:3px;padding:5px 12px;cursor:pointer;font-size:12.5px;font-family:inherit}
+.cbi-button:hover{border-color:var(--blue);color:var(--blue-d)}
+.cbi-button-apply{border-color:var(--blue-d);background:linear-gradient(#5b8bd0,#3c6bb0);color:#fff}
+.cbi-button-apply:hover{color:#fff;filter:brightness(1.08)}
+.cbi-button-reload{background:linear-gradient(#6fbd86,#4ea368);border-color:#44935c;color:#fff}
+.cbi-button-reload:hover{color:#fff;filter:brightness(1.08)}
+#statusbar em{font-style:normal;font-size:14px}
+#statusbar strong{font-weight:700}
+#statusbar .ico{font-size:16px}
+.footer-note{text-align:right;font-style:italic;color:var(--muted);font-size:11.5px;padding:6px 16px 10px}
+.form-actions{padding:12px 16px;background:#fbfcfe;border-top:1px solid var(--line);display:flex;gap:8px}
+/* ---------- 操作台 ---------- */
+#console{background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+#console .addr{background:#f4f7fb;border-bottom:1px solid var(--line);padding:7px 14px;color:var(--muted);font-size:12px}
+#iframe-mock{height:340px;background:radial-gradient(circle at 50% 0,#f7fbff,#eaf1fb);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+#iframe-mock .badge{background:var(--blue);color:#fff;border-radius:4px;padding:7px 16px;font-size:15px;font-weight:700}
+#iframe-mock .tip{color:var(--muted);font-size:12px}
+#notrunning{height:340px;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:var(--red)}
+#notrunning svg{width:100px;height:100px;fill:#df0000}
+#notrunning h2{font-size:17px;margin:0;font-weight:600}
+/* ---------- 修改锚点 ---------- */
+.anchor{display:none;position:relative}
+body.show-anchor .anchor{display:inline-block}
+.anchor .dot{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:#ff8f1f;color:#fff;font-size:11px;font-weight:700;margin-left:7px;cursor:pointer;vertical-align:middle;box-shadow:0 0 0 2px #fff,0 0 0 3px #ff8f1f}
+#guide{position:fixed;right:0;top:46px;width:390px;height:calc(100vh - 46px);background:#fff;border-left:1px solid var(--line);box-shadow:-3px 0 14px rgba(0,0,0,.09);overflow-y:auto;display:none;z-index:20}
+body.show-guide #guide{display:block}
+body.show-guide #main{padding-right:414px}
+#guide .gh{position:sticky;top:0;background:var(--blue-d);color:#fff;padding:12px 16px;font-size:14px;font-weight:700;z-index:2}
+#guide .gh p{font-weight:400;font-size:11.5px;opacity:.85;margin:4px 0 0}
+.gitem{padding:11px 16px;border-bottom:1px solid #eef1f5;cursor:pointer}
+.gitem:hover{background:#fff8ee}
+.gitem .gt{font-weight:700;font-size:13px}
+.gitem .gt .n{display:inline-block;background:#ff8f1f;color:#fff;width:19px;height:19px;line-height:19px;text-align:center;border-radius:50%;font-size:11px;margin-right:7px}
+.gitem .src{font-family:Consolas,Menlo,monospace;font-size:11.5px;color:var(--blue-d);margin:4px 0 2px;word-break:break-all}
+.gitem .how{color:#555;font-size:12px}
+.gitem .kv{color:var(--muted);font-size:11.5px}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#333;color:#fff;padding:9px 18px;border-radius:5px;opacity:0;transition:.25s;pointer-events:none;font-size:13px;z-index:50;white-space:pre-line;max-width:70vw}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(max-width:1100px){#guide{width:320px}body.show-guide #main{padding-right:344px}}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="brand">LuCI <small>Lua Configuration Interface · 界面还原预览</small></div>
+  <div class="spacer"></div>
+  <button class="tbtn on" id="btn-lang" onclick="toggleLang()">中文界面（po 已加载）</button>
+  <button class="tbtn" id="btn-run" onclick="toggleRun()">服务运行中</button>
+  <button class="tbtn" id="btn-anchor" onclick="toggleGuide()">显示修改锚点</button>
+</div>
+
+<div id="wrap">
+  <div id="side">
+    <div class="grp">导航</div>
+    <ul>
+      <li>状态 <span class="sub">▸</span></li>
+      <li>系统 <span class="sub">▸</span></li>
+      <li>服务 <span class="sub">▾</span></li>
+      <li class="child" id="nav-console" onclick="switchView('console')" data-i18n="Lucky Control panel">Lucky 操作台</li>
+      <li class="child active" id="nav-config" onclick="switchView('config')" data-i18n="Base Setting">基本设置</li>
+      <li>网络 <span class="sub">▸</span></li>
+    </ul>
+    <div class="grp" style="margin-top:14px">菜单来源</div>
+    <div style="padding:2px 18px;color:var(--muted);font-size:11.5px;line-height:1.7">
+      root/usr/share/luci/menu.d/<br>luci-app-lucky.json<br>order: 59 / 10 / 20
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="viewbar">
+      <h1 id="page-title" data-i18n="Base Setting">基本设置</h1>
+      <span class="crumb">服务 › Lucky › <span id="crumb-sub">基本设置</span></span>
+      <div style="flex:1"></div>
+      <span class="pill on" id="pill-config" onclick="switchView('config')" data-i18n="Base Setting">基本设置</span>
+      <span class="pill" id="pill-console" onclick="switchView('console')" data-i18n="Lucky Control panel">Lucky 操作台</span>
+    </div>
+
+    <!-- ==================== 基本设置 ==================== -->
+    <div id="page-config">
+      <div class="cbi-map">
+        <h2><span data-i18n="Lucky">Lucky大吉</span></h2>
+        <div class="desc" data-i18n="ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666">IPv4/IPv6端口转发,动态域名服务,http/https反向代理，默认用户名密码666..</div>
+
+        <div class="cbi-section" id="statusbar">
+          <em><span id="status-color" style="color:var(--green)"><span class="ico">✓</span> <strong><span data-i18n="Lucky">Lucky大吉</span> v2.27.2 - <span data-i18n="RUNNING">运行中</span></strong></span></em>
+          <input class="cbi-button cbi-button-reload" type="button" style="margin-left:20px" id="btn-openweb"
+                 data-i18n-value="Open Web Interface" value="打开WEB界面" onclick="openWeb()">
+          <div class="footer-note" style="padding:8px 0 0">
+            <span>© github </span><a href="https://github.com/sirpdboy" target="_blank" style="text-decoration:none">by sirpdboy</a>
+            <span class="anchor" data-n="11"><span class="dot" title="修改锚点 11">11</span></span>
+          </div>
+        </div>
+
+        <div class="cbi-section">
+          <table class="cbi-table">
+            <tr>
+              <td class="label"><span data-i18n="Enable">启用</span> <span class="anchor" data-n="5"><span class="dot" title="修改锚点 5">5</span></span></td>
+              <td><input type="checkbox" id="f-enabled" checked onchange="syncUrl()">
+                <div class="hint">UCI: lucky.lucky.enabled · 默认关闭（源码 o.default = o.disabled）</div></td>
+            </tr>
+            <tr>
+              <td class="label"><span data-i18n="Set the Lucky access port">设置访问端口</span> <span class="anchor" data-n="6"><span class="dot" title="修改锚点 6">6</span></span></td>
+              <td><input type="text" id="f-port" value="16601" oninput="syncUrl()">
+                <div class="hint">datatype: port · 校验 1–65535（<span data-i18n="Port must be between 1 and 65535">端口范围1-65535之间</span>）</div></td>
+            </tr>
+            <tr>
+              <td class="label"><span data-i18n="Safe entrance">安全入口</span> <span class="anchor" data-n="7"><span class="dot" title="修改锚点 7">7</span></span></td>
+              <td><input type="text" id="f-safe" value="" placeholder="sirpdboy" oninput="syncUrl()">
+                <div class="hint" data-i18n="Set an installation access path, eg:sirpdboy">设置一个安装访问路径，如:sirpdboy</div></td>
+            </tr>
+            <tr>
+              <td class="label"><span data-i18n="Config Entry">配置入口</span> <span class="anchor" data-n="8"><span class="dot" title="修改锚点 8">8</span></span></td>
+              <td><input type="text" id="f-configdir" value="/etc/lucky" oninput="syncUrl()">
+                <div class="hint" data-i18n="Set the lucky configuration directory, eg:/etc/lucky">设置 Lucky 配置目录，如:/etc/lucky</div></td>
+            </tr>
+            <tr>
+              <td class="label"><span data-i18n="ResetUser">重置用户密码</span> <span class="anchor" data-n="10"><span class="dot" title="修改锚点 10">10</span></span></td>
+              <td><input class="cbi-button cbi-button-apply" type="button" id="btn-reset" data-i18n-value="ResetUser" value="重置用户密码" onclick="doReset()">
+                <div class="hint" data-i18n="Reset account and password to initial values">重置帐号和密码为初始值</div></td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="form-actions">
+          <input class="cbi-button cbi-button-apply" type="button" value="保存并应用" onclick="doSave('保存并应用')">
+          <input class="cbi-button" type="button" value="复位" onclick="toast('handleReset：LuCI 通用行为')">
+          <span class="anchor" data-n="9"><span class="dot" title="修改锚点 9">9</span></span>
+          <span style="color:var(--muted);font-size:11.5px;align-self:center;margin-left:6px">
+            状态栏 5 秒轮询 · 版本来自 luci.lucky.get_Info
+            <span class="anchor" data-n="3"><span class="dot" title="修改锚点 3">3</span></span>
+          </span>
+        </div>
+      </div>
+
+      <div style="background:#fff;border:1px solid var(--line);border-radius:5px;padding:10px 16px;color:var(--muted);font-size:12px">
+        <b style="color:#555">本次改动</b>：去除「开启SSL」「开机延时启动（秒）」，新增「配置入口」；配置同步到 lucky 改为保存时默认自动、界面不显示。标题与描述
+        <span class="anchor" data-n="2"><span class="dot" title="修改锚点 2">2</span></span>
+        · 「打开WEB界面」URL 拼装
+        <span class="anchor" data-n="4"><span class="dot" title="修改锚点 4">4</span></span>
+        · 中文文案（po）
+        <span class="anchor" data-n="13"><span class="dot" title="修改锚点 13">13</span></span>
+        · 菜单/ACL/init 联动
+        <span class="anchor" data-n="1"><span class="dot" title="修改锚点 1">1</span></span>
+        <span class="anchor" data-n="14"><span class="dot" title="修改锚点 14">14</span></span>
+        <span class="anchor" data-n="15"><span class="dot" title="修改锚点 15">15</span></span>
+      </div>
+    </div>
+
+    <!-- ==================== 操作台 ==================== -->
+    <div id="page-console" style="display:none">
+      <div id="console">
+        <div class="addr">iframe src = <b id="iframe-url">http://192.168.1.1:16601/</b>
+          <span class="anchor" data-n="12"><span class="dot" title="修改锚点 12">12</span></span>
+          <span style="float:right">5 秒轮询 · 状态翻转自动 reload</span>
+        </div>
+        <div id="iframe-mock">
+          <div class="badge">Lucky 自带 Web 后台</div>
+          <div class="tip">此处是 iframe 全屏嵌入，LuCI 插件本身不实现业务功能</div>
+          <div class="tip">端口转发 / DDNS / 反向代理 / 网络唤醒 / IoT 都在这个后台里</div>
+        </div>
+        <div id="notrunning">
+          <svg viewBox="0 0 1024 1024"><path d="M942.421 234.624l80.811-80.811-153.045-153.045-80.811 80.811C709.419 29.952 614.229 0 512 0 229.248 0 0 229.248 0 512c0 102.229 29.952 197.419 81.579 277.376l-80.811 80.811 153.045 153.045 80.811-80.811C314.581 994.048 409.771 1024 512 1024c282.752 0 512-229.248 512-512 0-102.229-29.952-197.419-81.579-277.376zM194.944 512c0-175.104 141.952-317.056 317.056-317.056 48 0 93.483 10.667 134.229 29.781L224.683 646.272c-19.072-40.789-29.739-86.272-29.739-134.272zM512 829.056c-48 0-93.483-10.667-134.229-29.781l421.547-421.547c19.072 40.789 29.781 86.272 29.781 134.229-.043 175.147-141.995 317.099-317.099 317.099z"/></svg>
+          <h2 data-i18n="Lucky Service Not Running">Lucky服务未启用</h2>
+        </div>
+      </div>
+      <div style="margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:5px;padding:10px 16px;color:var(--muted);font-size:12px">
+        <b style="color:#555">lucky.js 行为</b>：pidof lucky → 失败再 ps | grep "[l]ucky"；运行中渲染 iframe，未运行渲染红色 SVG + 提示；
+        <code>handleSaveApply / handleSave / handleReset = null</code>，纯展示页无保存按钮。
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 修改指引面板 ==================== -->
+<div id="guide">
+  <div class="gh">修改锚点速查
+    <p>点击条目可高亮对应控件；编号与页面上的橙色圆点一致</p>
+  </div>
+  <div id="glist"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ---------- i18n：文案全部取自 po/zh_Hans/lucky.po ---------- */
+var I18N = {
+"Lucky": ["Lucky大吉", "Lucky"],
+"Lucky Control panel": ["Lucky操作台", "Lucky Control panel"],
+"Base Setting": ["基本设置", "Base Setting"],
+"ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666":
+  ["IPv4/IPv6端口转发,动态域名服务,http/https反向代理，默认用户名密码666..",
+   "ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666"],
+"Enable": ["启用", "Enable"],
+"Collecting data...": ["收集数据...", "Collecting data..."],
+"Set the Lucky access port": ["设置访问端口", "Set the Lucky access port"],
+"Safe entrance": ["安全入口", "Safe entrance"],
+"Port must be between 1 and 65535": ["端口范围1-65535之间", "Port must be between 1 and 65535"],
+"Open Web Interface": ["打开WEB界面", "Open Web Interface"],
+"RUNNING": ["运行中", "RUNNING"],
+"NOT RUNNING": ["未运行", "NOT RUNNING"],
+"Username and password reset successfully to 666": ["重置用户名和密码为666", "Username and password reset successfully to 666"],
+"SUCCESS:": ["执行完成：", "SUCCESS:"],
+"ResetUser": ["重置用户密码", "ResetUser"],
+"Reset account and password to initial values": ["重置帐号和密码为初始值", "Reset account and password to initial values"],
+"Set an installation access path, eg:sirpdboy": ["设置一个安装访问路径，如:sirpdboy", "Set an installation access path, eg:sirpdboy"],
+"Lucky Service Not Running": ["Lucky服务未启用", "Lucky Service Not Running"],
+"Config Entry": ["配置入口", "Config Entry"],
+"Set the lucky configuration directory, eg:/etc/lucky": ["设置 Lucky 配置目录，如:/etc/lucky", "Set the lucky configuration directory, eg:/etc/lucky"],
+"Sync config to Lucky failed": ["配置同步失败", "Sync config to Lucky failed"]
+};
+var zh = true;
+function T(k){ return I18N[k] ? I18N[k][zh?0:1] : k; }
+function applyLang(){
+  document.querySelectorAll('[data-i18n]').forEach(function(el){ el.textContent = T(el.getAttribute('data-i18n')); });
+  document.querySelectorAll('[data-i18n-value]').forEach(function(el){ el.value = T(el.getAttribute('data-i18n-value')); });
+  var b=document.getElementById('btn-lang');
+  b.textContent = zh ? '中文界面（po 已加载）' : '英文界面（回落 msgid）';
+  b.classList.toggle('on', zh);
+  document.getElementById('crumb-sub').textContent = T('Base Setting');
+  renderStatus();
+}
+function toggleLang(){ zh=!zh; applyLang(); }
+
+/* ---------- 状态与 URL ---------- */
+var running = true;
+function webUrl(){
+  var port=document.getElementById('f-port').value || '16601';
+  var safe=document.getElementById('f-safe').value.trim();
+  return 'http://192.168.1.1:' + port + '/' + (safe ? safe + '/' : '');
+}
+function confDir(){ return document.getElementById('f-configdir').value.trim() || '/etc/lucky'; }
+/* 保存 / 保存并应用 时默认自动同步，界面无入口；成功静默，这里仅演示后台命令 */
+function autoSync(){
+  var cd=confDir();
+  var port=document.getElementById('f-port').value || '16601';
+  var safe=document.getElementById('f-safe').value.trim();
+  var cmd1='/usr/bin/lucky -setconf -key AdminWebListenPort -value ' + port + ' -cd ' + cd;
+  var cmd2=safe ? '/usr/bin/lucky -setconf -key SafeURL -value ' + safe + ' -cd ' + cd
+                : '/usr/bin/lucky -rCancelSafeURL -cd ' + cd;
+  return [cmd1, cmd2];
+}
+function doSave(label){
+  var cmds=autoSync();
+  toast(label + '（自动同步，界面无入口）\n'
+        + '① set_ConfInfo → ' + cmds[0] + '\n'
+        + '② ' + (document.getElementById('f-safe').value.trim() ? 'set_ConfInfo' : 'cancel_SafeURL') + ' → ' + cmds[1] + '\n'
+        + '③ UCI commit → ucitrack 触发 /etc/init.d/lucky reload');
+}
+function renderStatus(){
+  var c=document.getElementById('status-color');
+  c.style.color = running ? 'var(--green)' : 'var(--red)';
+  c.innerHTML = '<span class="ico">'+(running?'✓':'✗')+'</span> <strong>'+T('Lucky')+' v2.27.2 - '+T(running?'RUNNING':'NOT RUNNING')+'</strong>';
+  document.getElementById('btn-openweb').style.display = running ? '' : 'none';
+  document.getElementById('iframe-mock').style.display = running ? 'flex' : 'none';
+  document.getElementById('notrunning').style.display = running ? 'none' : 'flex';
+  document.getElementById('iframe-url').textContent = webUrl();
+  document.getElementById('btn-run').textContent = running ? '服务运行中' : '服务未运行';
+  document.getElementById('btn-run').classList.toggle('on', running);
+}
+function syncUrl(){ renderStatus(); }
+function toggleRun(){ running=!running; renderStatus(); toast('模拟 5 秒轮询：进程状态翻转，lucky.js 会 window.location.reload()'); }
+function openWeb(){ toast('window.open("' + webUrl() + '")'); }
+function doReset(){ toast(T('SUCCESS:') + '\n' + T('Username and password reset successfully to 666') + '\n/usr/bin/lucky -rResetUser -cd /etc/lucky'); }
+function switchView(v){
+  var isCfg = v==='config';
+  document.getElementById('page-config').style.display = isCfg?'':'none';
+  document.getElementById('page-console').style.display = isCfg?'none':'';
+  document.getElementById('nav-config').classList.toggle('active', isCfg);
+  document.getElementById('nav-console').classList.toggle('active', !isCfg);
+  document.getElementById('pill-config').classList.toggle('on', isCfg);
+  document.getElementById('pill-console').classList.toggle('on', !isCfg);
+  document.getElementById('page-title').textContent = T(isCfg?'Base Setting':'Lucky Control panel');
+  document.getElementById('crumb-sub').textContent = T(isCfg?'Base Setting':'Lucky Control panel');
+}
+var toastTimer;
+function toast(msg){
+  var t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.classList.remove('show')},3200);
+}
+
+/* ---------- 锚点数据：源码位置 + 怎么改 ---------- */
+var GUIDE = [
+{n:1, t:'菜单名称、顺序、依赖', src:'root/usr/share/luci/menu.d/luci-app-lucky.json',
+ kv:'admin/services/lucky (order 59) / lucky/lucky (10) / lucky/config (20)',
+ how:'改 title 换菜单名；改 order 换排序；改 action.path 换视图文件；depends 里 acl 与 uci 决定菜单是否显示。改完清 /tmp/luci-* 缓存。'},
+{n:2, t:'页面标题与描述文案', src:'htdocs/.../view/lucky/config.js:115-116 + po/zh_Hans/lucky.po',
+ kv:'form.Map("lucky", _("Lucky"), _("ipv4/ipv6 portforward,..."))',
+ how:'描述文案是硬编码 msgid，要改中文就同时改 config.js 的 msgid 和 po 里对应 msgstr，否则翻译不匹配。'},
+{n:3, t:'状态栏：5 秒轮询 / 版本号', src:'config.js:70-73, 168-185 · rpcd/ucode/luci.lucky',
+ kv:'poll.add(..., 5) · get_Info(cd) → lucky -info -cd <configdir>',
+ how:'版本取自 Info.Version，get_Info 已支持 cd 参数，配置目录改了后仍能读对版本。改轮询间隔改 poll.add 的 5。get_baseInfo 同样支持 cd，界面暂未调用。'},
+{n:4, t:'「打开WEB界面」按钮 URL', src:'config.js:80-100',
+ kv:'固定 http: + window.location.hostname + port + "/" + safe_url',
+ how:'去掉开启SSL后协议固定为 http:。主机名仍取当前访问主机名；想改成固定 IP/域名或改路径拼接，改这段 String.format。'},
+{n:5, t:'启用开关', src:'config.js:158-160 · lucky/files/lucky.init:50 · lucky.config',
+ kv:'uci lucky.lucky.enabled · o.default = o.disabled（默认关闭）',
+ how:'默认想开机即启，改 lucky.config 的 enabled 为 1，或把 JS 的 o.default 改成 o.enabled；init 里 [ x$enabled = x1 ] 才会启动。'},
+{n:6, t:'访问端口', src:'config.js:162-171 · lucky.config:3 · lucky.init:52',
+ kv:'port=16601 · datatype: port · validate 1–65535',
+ how:'三处要同步：JS 的 default、UCI 默认配置、init 里 -setconf -key AdminWebListenPort。校验提示文案在 po 的「端口范围1-65535之间」。'},
+{n:7, t:'安全入口', src:'config.js:173-175 · lucky.init:53-57',
+ kv:'uci safe · -setconf -key SafeURL / -rCancelSafeURL',
+ how:'空值走 -rCancelSafeURL 取消；非空写 SafeURL。UI 与 iframe 的 URL 都会拼上这段路径。'},
+{n:8, t:'配置入口（新增）', src:'config.js:211-216 · lucky.config:4 · lucky.init:29-33 · rpcd/ucode/luci.lucky',
+ kv:'uci lucky.lucky.configdir · 默认 /etc/lucky',
+ how:'暴露 lucky.config 里原本已有但界面未用的 configdir。它同时作为 rpcd 三个方法的 -cd 目标、init 的 CONFDIR、状态栏读版本号的路径；init 已改为优先读 UCI configdir，不再是摆设。自定义目录需存在且 lucky 可写。'},
+{n:9, t:'配置同步到lucky（默认自动，界面无入口）', src:'config.js:127-158 · rpcd/ucode/luci.lucky',
+ kv:'hookAutoSync(map) 包装 handleSave / handleSaveApply → syncToLucky()',
+ how:'不再显示按钮：保存 / 保存并应用 时自动同步，先写 AdminWebListenPort，再按 safe 是否为空写 SafeURL 或调 -rCancelSafeURL；成功静默，仅失败时 ui.addNotification 报错。同步为 fire-and-forget，不阻塞 UCI 保存；随后 ucitrack 触发 init reload 会用相同值再写一次，无冲突。ucode 的 set_ConfInfo 已支持 cd，并新增 cancel_SafeURL；ACL 里 luci.lucky:* 已放开，无需改。'},
+{n:10, t:'重置用户密码按钮', src:'config.js:98-107, 184-188 · po「重置用户密码」',
+ kv:'/usr/bin/lucky -rResetUser -cd /etc/lucky → 恢复 666/666',
+ how:'form.Button 的 onclick 绑 handleResetUser，先 fs.stat 再 fs.exec，成功才 alert。想加确认框/改初始密码，改这里 + 核心包参数。'},
+{n:11, t:'页脚版权', src:'config.js:143-152',
+ kv:'© github → https://github.com/sirpdboy · by sirpdboy',
+ how:'E() 手工构造的 div，右对齐斜体。改文案或链接直接改这段 DOM 构造。'},
+{n:12, t:'操作台 iframe / 未运行提示', src:'htdocs/.../view/lucky/lucky.js:25-72',
+ kv:'pidof lucky → ps | grep "[l]ucky" · iframe 100% / min-height:100vh',
+ how:'去掉 ssl 后协议固定 http:，iframe 地址只按 port + safe 拼。未运行时显示内嵌 base64 SVG + 「Lucky服务未启用」。业务功能全在 iframe 里，改 LuCI 代码改不到。'},
+{n:13, t:'中文翻译（本次变更）', src:'po/zh_Hans/lucky.po',
+ kv:'删 3 对（SSL/延时/HTTPS 提示）· 新增 3 条 · 补齐 Enable',
+ how:'新增 Config Entry / 配置目录提示 / Sync config to Lucky failed；同步改为默认自动后不再需要按钮与成功提示文案。顺手补齐原本缺失的 msgid "Enable" → "启用"，「启用」行不再回落英文。改 msgstr 后需重编 luci-i18n-lucky-zh-cn。'},
+{n:14, t:'配置变更自动重载 / configdir 联动', src:'root/etc/uci-defaults/luci-app-lucky · lucky/files/lucky.init:60-62',
+ kv:'ucitrack.@lucky[-1].init=lucky · procd_add_reload_trigger lucky',
+ how:'保存并应用后靠 ucitrack 触发 init reload；init 已改成读 UCI configdir 作为 -cd，并去掉了 delay/sleep 逻辑（界面已无延时项）。想加自定义钩子改 uci-defaults 或 service_triggers。'},
+{n:15, t:'ACL 权限（本次无需改）', src:'root/usr/share/rpcd/acl.d/luci-app-lucky.json',
+ kv:'write.ubus luci.lucky: ["*"] · read.file /usr/bin/lucky: exec',
+ how:'新增的 set_ConfInfo(cd) 与 cancel_SafeURL 都落在已放开的 luci.lucky:* 内，且由 /usr/bin/lucky 自己写文件，因此 ACL 不用动。注意 /etc/lucky/*.lkcf 那条只管 LuCI 直接写文件，自定义配置目录不受它约束。'},
+];
+function buildGuide(){
+  var h='';
+  GUIDE.forEach(function(g){
+    h += '<div class="gitem" onclick="jump('+g.n+')"><div class="gt"><span class="n">'+g.n+'</span>'+g.t+'</div>'
+      + '<div class="src">'+g.src+'</div><div class="kv">'+g.kv+'</div><div class="how">'+g.how+'</div></div>';
+  });
+  document.getElementById('glist').innerHTML=h;
+}
+function toggleGuide(){
+  document.body.classList.toggle('show-guide');
+  document.body.classList.toggle('show-anchor');
+  document.getElementById('btn-anchor').classList.toggle('on', document.body.classList.contains('show-guide'));
+}
+function jump(n){
+  var dot=document.querySelector('.anchor[data-n="'+n+'"] .dot');
+  if(!dot) return;
+  var el=dot.parentElement.parentElement;
+  el.scrollIntoView({behavior:'smooth',block:'center'});
+  el.style.transition='background .3s'; var old=el.style.background;
+  el.style.background='#ffe9c9'; setTimeout(function(){el.style.background=old},1200);
+}
+
+buildGuide(); applyLang(); renderStatus();
+</script>
+</body>
+</html>

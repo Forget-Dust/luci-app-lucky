@@ -7,168 +7,108 @@
 
 'use strict';
 
-import { access, popen, readfile, writefile } from 'fs';
+import { access, error, lstat, popen, readfile, writefile } from 'fs';
 
-/* Quote a value passed to a shell command */
+/* Kanged from ucode/luci */
 function shellquote(s) {
 	return `'${replace(s, "'", "'\\''")}'`;
 }
 
-function uci_get(key, dflt) {
-	let fd = popen(`/sbin/uci -q get ${shellquote(key)} 2>/dev/null`);
-	if (!fd)
-		return dflt;
-	let val = trim(fd.read('all'));
-	fd.close();
-	return length(val) ? val : dflt;
-}
-
-/* lucky -info returns a JSON object containing the version */
-function read_info() {
-	if (!access('/usr/bin/lucky'))
-		return {};
-	let fd = popen('/usr/bin/lucky -info -cd /etc/lucky 2>/dev/null');
-	if (!fd)
-		return {};
-	let raw = fd.read('all');
-	fd.close();
-	if (!length(raw))
-		return {};
-	try {
-		return json(raw);
-	} catch (e) {
-		return {};
-	}
-}
-
-/* lucky -baseConfInfo returns ProgramConfigure; AllowInternetaccess lives in BaseConfigure */
-function read_base() {
-	if (!access('/usr/bin/lucky'))
-		return {};
-	let fd = popen('/usr/bin/lucky -baseConfInfo -cd /etc/lucky 2>/dev/null');
-	if (!fd)
-		return {};
-	let raw = fd.read('all');
-	fd.close();
-	if (!length(raw))
-		return {};
-	try {
-		return json(raw);
-	} catch (e) {
-		return {};
-	}
-}
-
-/*
- * 外网开关不能用 -setconf -key AllowInternetaccess：官方 LuCI 3.0.0-31
- * 走的是 /usr/libexec/lucky-call set-internet（由内核包提供），
- * 在线控制则调用 /usr/bin/lucky -rSetAllowInternetaccess。
- * 老内核两者都没有时，退回直接改 lucky_base.lkcf 里的布尔字段。
- */
-function set_internet(val) {
-	if (access('/usr/libexec/lucky-call')) {
-		let rc = system(`/usr/libexec/lucky-call set-internet ${val} >/dev/null 2>&1`);
-		return { code: rc, error: rc ? 'lucky-call set-internet failed' : null };
-	}
-
-	let rc = system(`/usr/bin/lucky -rSetAllowInternetaccess ${val} -cd /etc/lucky >/dev/null 2>&1`);
-	if (rc == 0)
-		return { code: 0, error: null };
-
-	/* 老内核：只在文件确为纯文本 JSON 且含该键时改写，避免破坏加密/二进制配置 */
-	let path = '/etc/lucky/lucky_base.lkcf';
-	let raw = readfile(path);
-	if (!length(raw) || index(raw, '"AllowInternetaccess"') < 0)
-		return { code: 254, error: 'no supported internet-access control channel' };
-
-	let out = replace(raw, /("AllowInternetaccess"[[:space:]]*:[[:space:]]*)(true|false)/, `$1${val}`);
-	if (out == raw)
-		return { code: 253, error: 'AllowInternetaccess field not found in lucky_base.lkcf' };
-
-	let written = writefile(path, out);
-	if (written != length(out))
-		return { code: 252, error: 'failed to write lucky_base.lkcf' };
-
-	return { code: 0, error: null };
-}
-
-/* Push UCI settings into the Lucky config without touching the lucky package */
-function apply_conf() {
-	if (!access('/usr/bin/lucky'))
-		return { code: 255, error: 'lucky not found' };
-
-	let port = uci_get('lucky.lucky.port', '16601');
-	let safe = uci_get('lucky.lucky.safe', '');
-	let allow = uci_get('lucky.lucky.allowinternet', '0');
-	let code = 0;
-	let error = null;
-	let rc = 0;
-
-	function fail(rc, msg) {
-		if (rc != 0) {
-			code = rc;
-			error = error ? error + '; ' + msg : msg;
-		}
-	}
-
-	rc = system(`/usr/bin/lucky -setconf -key AdminWebListenPort -value ${shellquote(port)} -cd /etc/lucky >/dev/null 2>&1`);
-	fail(rc, 'set port failed');
-
-	if (length(safe))
-		rc = system(`/usr/bin/lucky -setconf -key SafeURL -value ${shellquote(safe)} -cd /etc/lucky >/dev/null 2>&1`);
-	else
-		rc = system('/usr/bin/lucky -rCancelSafeURL -cd /etc/lucky >/dev/null 2>&1');
-	fail(rc, 'set safe url failed');
-
-	let ir = set_internet(allow == '1' ? 'true' : 'false');
-	fail(ir.code, ir.error || 'set internet access failed');
-
-	return { code: code, error: error };
+/* "Config Entry" (uci lucky.lucky.configdir) decides the -cd target.
+ * Fall back to /etc/lucky when the caller omits it. */
+function confPath(req) {
+	return req.args?.cd ? shellquote(req.args.cd) : "'/etc/lucky'";
 }
 
 const methods = {
-	get_status: {
-		call: function() {
-			let st = { running: false, pid: null, version: 'Unknown', allowinternet: null };
-			let fd = popen('/bin/pidof lucky 2>/dev/null');
-			if (fd) {
-				let pids = trim(fd.read('all'));
-				fd.close();
-				if (length(pids)) {
-					st.running = true;
-					st.pid = pids;
-				}
-			}
-			let info = read_info();
-			st.version = info.Version || info.version || 'Unknown';
-
-			let base = read_base();
-			let conf = base.BaseConfigure || {};
-			if (type(conf.AllowInternetaccess) == 'bool')
-				st.allowinternet = conf.AllowInternetaccess;
-			return st;
-		}
-	},
-
-	apply_settings: {
-		call: function() {
-			return { result: apply_conf() };
-		}
-	},
-
-	service_ctl: {
-		args: { action: 'action' },
+	set_ConfInfo: {
+		args: { key: 'key', value: 'value', cd: 'cd' },
 		call: function(req) {
-			let action = req.args?.action;
-			if (action != 'start' && action != 'stop' && action != 'restart')
-				return { result: { code: 255, error: 'invalid action' } };
+			if (!access('/usr/bin/lucky'))
+				return { status: 255, error: 'lucky not found' };
 
-			let conf = { code: 0, error: null };
-			if (action != 'stop')
-				conf = apply_conf();
+			if (!req.args?.key)
+				return { status: 255, error: 'missing key parameter' };
 
-			let code = system(`/etc/init.d/lucky ${action} >/dev/null 2>&1`);
-			return { result: { code: code || conf.code, action: action, conf: conf } };
+			const key = shellquote(req.args.key);
+			const configPath = confPath(req);
+			let exit_code = 255;
+
+			if (req.args.value !== null && req.args.value !== undefined) {
+				const value = shellquote(req.args.value);
+				exit_code = system(`/usr/bin/lucky -setconf -key ${key} -value ${value} -cd ${configPath}`);
+			} else {
+				exit_code = system(`/usr/bin/lucky -setconf -key ${key} -cd ${configPath}`);
+			}
+
+			return { status: exit_code };
+		}
+	},
+
+	/* Empty SafeURL needs -rCancelSafeURL instead of -setconf */
+	cancel_SafeURL: {
+		args: { cd: 'cd' },
+		call: function(req) {
+			if (!access('/usr/bin/lucky'))
+				return { status: 255, error: 'lucky not found' };
+
+			const configPath = confPath(req);
+			const exit_code = system(`/usr/bin/lucky -rCancelSafeURL -cd ${configPath}`);
+			return { status: exit_code };
+		}
+	},
+
+	get_baseInfo: {
+		args: { cd: 'cd' },
+		call: function(req) {
+			if (!access('/usr/bin/lucky'))
+				return { ConfInfo: {}, error: 'lucky not found' };
+
+			const configPath = confPath(req);
+			const fd = popen(`/usr/bin/lucky -baseConfInfo -cd ${configPath}`);
+			if (fd) {
+				let config = fd.read('all');
+				fd.close();
+
+				if (!config || length(config) === 0)
+					return { ConfInfo: {}, error: 'empty response' };
+
+				try {
+					config = json(config);
+					return { ConfInfo: config };
+				} catch(e) {
+					return { ConfInfo: {}, error: 'JSON parse error: ' + e };
+				}
+			} else {
+				return { ConfInfo: {}, error: 'failed to execute lucky command' };
+			}
+		}
+	},
+
+	get_Info: {
+		args: { cd: 'cd' },
+		call: function(req) {
+			if (!access('/usr/bin/lucky'))
+				return { Info: {}, error: 'lucky not found' };
+
+			const configPath = confPath(req);
+			const fd = popen(`/usr/bin/lucky -info -cd ${configPath}`);
+			if (fd) {
+				let config = fd.read('all');
+				fd.close();
+
+				if (!config || length(config) === 0)
+					return { Info: {}, error: 'empty response' };
+
+				try {
+					config = json(config);
+					return { Info: config };
+				} catch(e) {
+					return { Info: {}, error: 'JSON parse error: ' + e };
+				}
+			} else {
+				return { Info: {}, error: 'failed to execute lucky command' };
+			}
 		}
 	}
 };
