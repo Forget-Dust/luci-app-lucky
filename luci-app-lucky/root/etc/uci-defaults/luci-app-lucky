@@ -9,16 +9,6 @@ uci -q batch <<-EOF >/dev/null
 EOF
 }
 
-[ -f /etc/config/lucky ] && {
-uci -q get lucky.lucky.configdir >/dev/null || {
-uci -q batch <<-EOF >/dev/null
-	set lucky.lucky=lucky
-	set lucky.lucky.configdir=/etc/lucky
-	commit lucky
-EOF
-}
-}
-
 # Never overwrite existing data; init.d repairs broken links at every start.
 [ -L /etc/lucky ] && [ ! -d /etc/lucky ] && rm -f /etc/lucky
 mkdir -p /etc/lucky || exit 1

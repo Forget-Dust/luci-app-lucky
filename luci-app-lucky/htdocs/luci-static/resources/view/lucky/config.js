@@ -29,7 +29,7 @@ const zh = {
     'Restart': '重启',
     'Stop': '停止',
     'Allow Internet Access': '外网访问',
-    'Runtime WAN switch for the admin panel (core v3+ only)': '实时开关后台外网访问（仅核心 v3 以上支持）',
+    'WAN switch for the admin panel (core v3+ only)': '后台外网访问开关（仅核心 v3 以上支持）',
     'Disable 2FA': '禁用2FA验证',
     '2FA verification disabled': '已禁用2FA验证'
 };
@@ -38,7 +38,6 @@ const _ = (s) => zh[s] || s;
 /* -info is fetched once on load: version for the status bar and the v3 gate. */
 let luckyVersion = 'Unknown';
 let isV3 = false;
-let pendingRestart = false;
 
 async function checkProcess() {
     try {
@@ -46,13 +45,7 @@ async function checkProcess() {
         if (res.code === 0)
             return { running: true, pid: res.stdout.trim() };
     } catch (err) { }
-    try {
-        const res = await fs.exec('/bin/ps', ['-C', 'lucky', '-o', 'pid=']);
-        const pid = res.stdout.trim();
-        return { running: pid !== '', pid: pid || null };
-    } catch (err) {
-        return { running: false, pid: null };
-    }
+    return { running: false, pid: null };
 }
 
 const getLuckyInfo = rpc.declare({
@@ -61,34 +54,10 @@ const getLuckyInfo = rpc.declare({
     expect: { 'Info': {} }
 });
 
-/* Only options whose change requires a restart; 'enabled' is left to UCI. */
-function uciSnapshot() {
-    return {
-        port: uci.get('lucky', 'lucky', 'port') || '16601',
-        configdir: uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky',
-        safe: uci.get('lucky', 'lucky', 'safe') || '',
-        allowwan: uci.get('lucky', 'lucky', 'allowwan') || '0'
-    };
-}
-
-/* handleSaveApply's ui.changes.apply() commits via ubus and triggers a
-   ucitrack reload BEFORE this hook. Restart last: sync_conf must be the
-   final write to Lucky's config, like a manual /etc/init.d/lucky restart. */
-function applyAfterSave() {
-    const conf = uciSnapshot();
-    return fs.exec('/etc/init.d/lucky', ['restart']).then(function() {
-        if (!isV3)
-            return null;
-        return fs.exec('/usr/bin/lucky',
-            ['-rSetAllowInternetaccess', conf.allowwan === '1' ? 'true' : 'false',
-             '-cd', conf.configdir]);
-    });
-}
-
 async function runCoreFlag(flag, okMsg) {
     try {
-        const conf = uciSnapshot();
-        const res = await fs.exec('/usr/bin/lucky', [flag, '-cd', conf.configdir]);
+        const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
+        const res = await fs.exec('/usr/bin/lucky', [flag, '-cd', configdir]);
         if (res.code === 0)
             alert(_('SUCCESS:') + '\n' + okMsg);
     } catch (err) { }
@@ -130,10 +99,11 @@ function renderStatus(info, webport, safe_url, version) {
 
 function refreshStatus() {
     return checkProcess().then(function(info) {
-        const conf = uciSnapshot();
         var view = document.getElementById('service_status');
         if (view)
-            view.innerHTML = renderStatus(info, conf.port, conf.safe, luckyVersion);
+            view.innerHTML = renderStatus(info,
+                uci.get('lucky', 'lucky', 'port') || '16601',
+                uci.get('lucky', 'lucky', 'safe') || '', luckyVersion);
     }).catch(function(err) {
         console.error('Poll error:', err);
     });
@@ -150,18 +120,8 @@ return view.extend({
         });
     },
 
-    handleSaveApply: function() {
-        return Promise.resolve(this.super('handleSaveApply', arguments)).then(function() {
-            if (!pendingRestart)
-                return refreshStatus();
-            pendingRestart = false;
-            return applyAfterSave().then(refreshStatus);
-        });
-    },
-
     render: function() {
         let m, s, o;
-        let beforeSave = uciSnapshot();
         const handleAction = function(ev) {
             const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
             if (action !== 'restart' && action !== 'stop')
@@ -175,19 +135,6 @@ return view.extend({
 
         m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
-
-        // Record the change here; the restart runs in handleSaveApply after
-        // ui.changes.apply(), otherwise ucitrack's reload overrides sync_conf.
-        const origSave = m.save;
-        m.save = function() {
-            return Promise.resolve(origSave.apply(this, arguments)).then(function() {
-                const after = uciSnapshot();
-                pendingRestart = Object.keys(after).some(function(k) {
-                    return String(after[k]) !== String(beforeSave[k]);
-                });
-                beforeSave = after;
-            });
-        };
 
         s = m.section(form.TypedSection);
         s.render = function() {
@@ -236,7 +183,7 @@ return view.extend({
         // These runtime flags exist in v3+ cores only.
         if (isV3) {
             o = s.option(form.Flag, 'allowwan', _('Allow Internet Access'),
-                    _('Runtime WAN switch for the admin panel (core v3+ only)'));
+                    _('WAN switch for the admin panel (core v3+ only)'));
             o.rmempty = false;
         }
 
