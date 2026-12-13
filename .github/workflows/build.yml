@@ -1,13 +1,9 @@
 name: Build Lucky Packages
 
-# 产出目录与 https://release.66666.host/v2.27.2/ 对齐：
-#   {ipk|apk}/{lucky|lucky_docker|wanji|wanji_docker}/{x86_64|aarch64_generic}/lucky_2.27.2-1_<arch>.<ext>
-#   {ipk|apk}/luci-app-lucky_3.0.0-17_all.<ext>          # 唯一 LuCI 包，已内置中文
-#   apk 侧命名统一为 ipk 风格：包名_版本-发布号_架构.apk
-# 口径：按架构分组，每架构 6 个包位 = 2 个 LuCI(ipk/apk，架构无关共享)
-#       + 4 个核心包位(lucky / lucky_docker / wanji / wanji_docker，每位 ipk+apk)；
-#       x86_64 同理。安装时仍是 1 个含中文 LuCI 包 + 1 个核心包。
-# 构建侧 16 个组合(2 架构 × 4 核心包位 × 2 格式)最终归并成上述分组交付视图。
+# 产出：{ipk|apk}/{产品线}/{架构}/lucky_2.27.2-1_<arch>.<ext>
+#       + {ipk|apk}/luci-app-lucky_3.0.0-17_all.<ext>（含中文，架构无关）
+# 构建 16 组合 → 归并成每架构 6 个包位（2 LuCI + 4 核心，每位 ipk+apk）
+# 所有本地逻辑集中在 .github/scripts/lucky_ci.py
 
 on:
   workflow_dispatch:
@@ -32,14 +28,11 @@ permissions:
 env:
   TZ: Asia/Shanghai
   FEEDNAME: packages_ci
-  VERSION: '2.27.2'
-  LUCI_PKG: 'luci-app-lucky_3.0.0-17_all'
   UPSTREAM_BASE: ${{ inputs.upstream_base || 'https://release.66666.host/v2.27.2' }}
+  LUCKY_CI: python3 .github/scripts/lucky_ci.py
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # 1) 先产出一份架构无关的中文翻译 lmo，供所有组合内置进 LuCI 主包
-  # ---------------------------------------------------------------------------
+  # 架构无关的中文 lmo，只编一次
   lmo:
     name: Prepare zh-cn translation
     runs-on: ubuntu-latest
@@ -68,7 +61,6 @@ jobs:
           test -n "$LMO" || { echo "::error::语言包内没有 .lmo"; exit 1; }
           mkdir -p ../.lmo_out
           cp "$LMO" "../.lmo_out/lucky.zh-cn.lmo"
-          ls -l ../.lmo_out/lucky.zh-cn.lmo
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,10 +68,7 @@ jobs:
           path: .lmo_out/lucky.zh-cn.lmo
           if-no-files-found: error
 
-  # ---------------------------------------------------------------------------
-  # 2) 2 架构 × 4 产品线 × 2 格式 = 16 个构建组合
-  #    openwrt-24.10 -> ipk(opkg) ; SNAPSHOT -> apk(apk-tools)
-  # ---------------------------------------------------------------------------
+  # 2 架构 × 4 产品线 × 2 格式
   build:
     name: ${{ matrix.variant }} / ${{ matrix.arch }} / ${{ matrix.fmt }}
     needs: lmo
@@ -99,26 +88,21 @@ jobs:
             tar_arch: Linux_x86_64
           - arch: aarch64_generic
             tar_arch: Linux_arm64
-
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Verify LuCI modifications
-        run: bash .github/scripts/verify_modifications.sh
+        run: ${{ env.LUCKY_CI }} verify
 
       - uses: actions/download-artifact@v4
         with:
           name: lucky-lmo
           path: .lmo_in
 
-      - name: Prepare feed (variant tarball + built-in zh-cn)
-        env:
-          VARIANT: ${{ matrix.variant }}
-          TAR_ARCH: ${{ matrix.tar_arch }}
-          BASE: ${{ env.UPSTREAM_BASE }}
-        run: bash .github/scripts/prepare-feed.sh "$VARIANT" "$TAR_ARCH" "$BASE"
+      - name: Prepare feed
+        run: ${{ env.LUCKY_CI }} feed ${{ matrix.variant }} ${{ matrix.tar_arch }} ${{ env.UPSTREAM_BASE }}
 
       - name: Build packages
         uses: sbwml/openwrt-gh-action-sdk@go1.25
@@ -129,13 +113,7 @@ jobs:
           NO_REFRESH_CHECK: true
 
       - name: Normalize names and assemble tree
-        env:
-          FMT: ${{ matrix.fmt }}
-          VARIANT: ${{ matrix.variant }}
-          ARCH: ${{ matrix.arch }}
-          BINDIR: bin/packages/${{ matrix.arch }}/${{ env.FEEDNAME }}
-          OUT: ${{ github.workspace }}/dist
-        run: bash .github/scripts/postprocess.sh "$FMT" "$VARIANT" "$ARCH" "$BINDIR" "$OUT"
+        run: ${{ env.LUCKY_CI }} post ${{ matrix.fmt }} ${{ matrix.variant }} ${{ matrix.arch }} bin/packages/${{ matrix.arch }}/${{ env.FEEDNAME }} dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -143,10 +121,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  # ---------------------------------------------------------------------------
-  # 3) 汇总成发布站同款目录树，再按架构归并为「每架构 6 个包位」的交付视图
-  #    生成 MANIFEST.json / SHA256SUMS 并发布
-  # ---------------------------------------------------------------------------
+  # 清单 + 6 包位校验 + 3 个 zip + 发布
   assemble:
     name: Assemble release tree
     needs: build
@@ -160,28 +135,8 @@ jobs:
           path: collected
           merge-multiple: true
 
-      - name: Generate MANIFEST.json and SHA256SUMS
-        run: python3 .github/scripts/gen_manifest.py collected
-
-      - name: Group by arch (6 slots each) and verify
-        run: python3 .github/scripts/group_by_arch.py collected groups
-
-      - name: Pack
-        run: |
-          cd collected && zip -r -q ../v2.27.2_release_tree.zip . -x '*.zip'
-          for arch in aarch64_generic x86_64; do
-            (cd "groups/$arch" && zip -r -q "../../v2.27.2_${arch}_6slots.zip" . -x '*.zip')
-          done
-
-      - name: Show delivery view
-        run: |
-          echo "=== 发布站目录树 ==="
-          find collected -type f | sort
-          echo "=== 按架构分组（每架构 6 包位） ==="
-          for arch in aarch64_generic x86_64; do
-            echo "--- $arch ---"
-            python3 -c "import json; d=json.load(open('groups/$arch/MANIFEST.json')); print('包位数:', d['slot_count'], '(luci', d['luci_slots'], '+ core', d['core_slots'], ')'); [print(' ', s['slot'], s['role']) for s in d['slots']]"
-          done
+      - name: Manifest, group by arch and pack
+        run: ${{ env.LUCKY_CI }} finalize collected groups
 
       - uses: actions/upload-artifact@v4
         with:
