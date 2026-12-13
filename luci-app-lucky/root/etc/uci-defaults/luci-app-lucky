@@ -19,5 +19,36 @@ EOF
 }
 }
 
+# v2 uses /etc/lucky, v3 defaults to /etc/lucky.daji.
+# Check BOTH paths before linking so neither side is assumed:
+#   - /etc/lucky must be a usable directory (drop a broken symlink first)
+#   - /etc/lucky.daji: keep an existing good link or user data, fix a broken
+#     link, and only create the link when both sides are safe.
+# Keep this function in sync with init_confdir() in /etc/init.d/lucky.
+check_confdir_link() {
+	local src=/etc/lucky dst=/etc/lucky.daji
+
+	[ -L "$src" ] && [ ! -d "$src" ] && rm -f "$src"
+	[ -e "$src" ] || mkdir -p "$src" || return 1
+	[ -d "$src" ] || { echo "$src is not a directory" >&2; return 1; }
+
+	if [ -L "$dst" ]; then
+		if [ "$(readlink "$dst")" = "$src" ] && [ -d "$dst" ]; then
+			return 0
+		fi
+		[ -d "$dst" ] && return 0
+		rm -f "$dst"
+	elif [ -e "$dst" ]; then
+		[ -d "$dst" ] && return 0
+		echo "$dst exists but is not a directory" >&2
+		return 1
+	fi
+
+	ln -s "$src" "$dst" || return 1
+	[ -d "$dst" ] || { echo "failed to link $dst -> $src" >&2; return 1; }
+	return 0
+}
+check_confdir_link || exit 1
+
 rm -rf /tmp/luci-*
 exit 0

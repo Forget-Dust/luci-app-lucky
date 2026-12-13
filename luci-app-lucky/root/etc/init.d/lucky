@@ -14,8 +14,36 @@ CONF=lucky
 PROG=/usr/bin/lucky
 CONFDIR=/etc/lucky
 
+# v2 uses /etc/lucky, v3 defaults to /etc/lucky.daji.
+# Check BOTH paths before linking so neither side is assumed; only create
+# the link when both sides are safe.
+# Keep this function in sync with /etc/uci-defaults/luci-app-lucky.
+check_confdir_link() {
+	local src=/etc/lucky dst=/etc/lucky.daji
+
+	[ -L "$src" ] && [ ! -d "$src" ] && rm -f "$src"
+	[ -e "$src" ] || mkdir -p "$src" || return 1
+	[ -d "$src" ] || { echo "$src is not a directory" >&2; return 1; }
+
+	if [ -L "$dst" ]; then
+		if [ "$(readlink "$dst")" = "$src" ] && [ -d "$dst" ]; then
+			return 0
+		fi
+		[ -d "$dst" ] && return 0
+		rm -f "$dst"
+	elif [ -e "$dst" ]; then
+		[ -d "$dst" ] && return 0
+		echo "$dst exists but is not a directory" >&2
+		return 1
+	fi
+
+	ln -s "$src" "$dst" || return 1
+	[ -d "$dst" ] || { echo "failed to link $dst -> $src" >&2; return 1; }
+	return 0
+}
+
 init_confdir(){
-	[ -d $CONFDIR ] || mkdir -p $CONFDIR 2>/dev/null
+	check_confdir_link
 }
 
 LOG(){
@@ -32,7 +60,7 @@ start_instance() {
     SafeURL="${SafeURL##*( )}"
     SafeURL="${SafeURL%%*( )}"
     
-    init_confdir
+    init_confdir || return 1
     [  x$enabled = x1 ] || return 1
     [ $(awk -F. '{print $1}' /proc/uptime) -lt "120" ] && sleep $delay 
     $PROG -setconf -key AdminWebListenPort -value $port -cd $CONFDIR
