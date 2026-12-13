@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Copyright (C) 2021-2025  sirpdboy  <herboy2008@gmail.com>
-# 
-# This is free software, licensed under the Apache License, Version 2.0 .
 #
+# This is free software, licensed under the Apache License, Version 2.0 .
 #
 
 include $(TOPDIR)/rules.mk
@@ -11,35 +10,11 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=lucky
 PKG_VERSION:=2.27.2
 PKG_RELEASE:=1
-PKGARCH:=all 
+PKGARCH:=all
 
-ifeq ($(ARCH),mipsel)
-	LUCKY_ARCH:=mipsle_softfloat
-endif
-ifeq ($(ARCH),mips)
-	LUCKY_ARCH:=mips_softfloat
-endif
-ifeq ($(ARCH),i386)
-	LUCKY_ARCH:=i386
-endif
+# 架构仅支持 arm64(aarch64) 与 x86_64
 ifeq ($(ARCH),x86_64)
 	LUCKY_ARCH:=x86_64
-endif
-ifeq ($(ARCH),arm)
-	ifeq ($(BOARD),bcm53xx)
-		LUCKY_ARCH:=armv6
-	else
-	LUCKY_ARCH:=armv7
-endif
-endif
-ifeq ($(BOARD),bcm53xx)
-	LUCKY_ARCH:=armv6
-ifeq ($(word 2,$(subst +,$(space),$(call qstrip,$(CONFIG_CPU_TYPE)))),)
-	LUCKY_ARCH:=armv5
-endif
-endif
-ifeq ($(BOARD),kirkwood)
-	LUCKY_ARCH:=armv5
 endif
 ifeq ($(ARCH),aarch64)
 	LUCKY_ARCH:=arm64
@@ -58,7 +33,7 @@ define Package/$(PKG_NAME)
 	SECTION:=net
 	CATEGORY:=Network
 	TITLE:=Lucky gdy
-	DEPENDS:=@(i386||x86_64||arm||aarch64||mipsel||mips)
+	DEPENDS:=@(x86_64||aarch64)
 	URL:=https://github.com/gdy666/lucky
 endef
 

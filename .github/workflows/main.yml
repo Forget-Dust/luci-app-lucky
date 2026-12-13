@@ -1,6 +1,7 @@
 name: Build Packages
 
 # 阶段一：仅构建 luci-app-lucky（默认）。
+# 架构只保留 arm64（aarch64_generic 代表）与 x86_64。
 # 待 LuCI 界面测试稳定后，手动 dispatch 选择 lucky 或两者联合构建。
 on:
   workflow_dispatch:
@@ -26,15 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         arch:
-          - aarch64_cortex-a53
-          - aarch64_cortex-a72
-          - aarch64_cortex-a76
           - aarch64_generic
-          - arm_cortex-a7
-          - arm_cortex-a9
-          - mips_24kc
-          - mipsel_24kc
-          - riscv64_riscv64
           - x86_64
         sdk:
           - openwrt-24.10
@@ -58,15 +51,10 @@ jobs:
           name: ${{ matrix.arch }}-${{ matrix.sdk }}
           path: |
             bin/packages/${{ matrix.arch }}/packages_ci/*.apk
-            bin/packages/riscv64_generic/packages_ci/*.apk
             bin/packages/${{ matrix.arch }}/packages_ci/*.ipk
       - name: Create release archive
         run: |
-          if [ "${{ matrix.arch }}" = "riscv64_riscv64" ] && [ "${{ matrix.sdk }}" = "SNAPSHOT" ]; then
-            tar -zcvf ${{ matrix.sdk }}-${{ matrix.arch }}.tar.gz -C bin/packages/riscv64_generic/ packages_ci
-          else
-            tar -zcvf ${{ matrix.sdk }}-${{ matrix.arch }}.tar.gz -C bin/packages/${{ matrix.arch }}/ packages_ci
-          fi
+          tar -zcvf ${{ matrix.sdk }}-${{ matrix.arch }}.tar.gz -C bin/packages/${{ matrix.arch }}/ packages_ci
       - name: Upload to release
         uses: ncipollo/release-action@v1
         with:

@@ -17,6 +17,14 @@ make package/lucky/luci-app-lucky/compile V=s
 
 GitHub Actions 的 `workflow_dispatch` 提供 `target` 选项，默认 `luci-app-lucky`；tag 触发同样只编 LuCI。稳定后手动选择 `lucky` 或 `luci-app-lucky lucky` 即可进入阶段二。
 
+**架构范围**：全仓库已收缩到 arm64（aarch64）与 x86_64 两种架构：
+
+- CI 矩阵只保留 `aarch64_generic` 与 `x86_64`，配合 `openwrt-24.10`、`SNAPSHOT` 两套 SDK，共 4 个构建组合；
+- `lucky/Makefile` 的 `LUCKY_ARCH` 分支只保留 `x86_64`/`arm64`，`DEPENDS:=@(x86_64||aarch64)`，`i386`/`mips`/`mipsel`/`arm*`/`bcm53xx`/`kirkwood` 全删除；
+- `lucky/files/luckyarch.bin`（安装为 `/usr/bin/luckyarch`）只输出 `arm64` 或 `x86_64`。
+
+本包 `LUCI_PKGARCH:=all`，产物与架构无关，无需再铺开 cortex-a53/a72/a76 等变体。注意这只是收窄源码与构建范围，**不改变阶段策略**：当前仍只编译 `luci-app-lucky/`，`lucky/` 的编译留到阶段二。
+
 > 注意：`LUCI_DEPENDS:=+lucky` 是构建期依赖，SDK 解析依赖时可能连带编译 `lucky`，但这不改动内核源码。若测试机已自带 lucky、只想出纯 LuCI 包，可临时把 Makefile 中该行置空，稳定后恢复。
 
 ### 阶段一验收清单
