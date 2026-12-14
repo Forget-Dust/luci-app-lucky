@@ -73,10 +73,10 @@ function renderStatus(info, webport, safe_url, version) {
         color, icon, 'Lucky', _('Version'), version, statusText
     );
 
-    if (isRunning && info.pid)
-        html += String.format('<em> - <strong>PID: %s</strong></em>', info.pid);
-
     if (isRunning) {
+        if (info.pid)
+            html += String.format('<em> - <strong>PID: %s</strong></em>', info.pid);
+
         let url = String.format('http://%s:%s/', window.location.hostname, webport);
         if (safe_url && safe_url.trim() !== '')
             url += safe_url.trim().replace(/^\/+/, '') + '/';
@@ -99,9 +99,9 @@ function renderStatus(info, webport, safe_url, version) {
 
 function refreshStatus() {
     return checkProcess().then(function(info) {
-        var view = document.getElementById('service_status');
-        if (view)
-            view.innerHTML = renderStatus(info,
+        const el = document.getElementById('service_status');
+        if (el)
+            el.innerHTML = renderStatus(info,
                 uci.get('lucky', 'lucky', 'port') || '16601',
                 uci.get('lucky', 'lucky', 'safe') || '', luckyVersion);
     }).catch(function(err) {
@@ -110,14 +110,12 @@ function refreshStatus() {
 }
 
 return view.extend({
-    load: function() {
-        return Promise.all([
-            uci.load('lucky'),
-            L.resolveDefault(getLuckyInfo(), {})
-        ]).then(function(res) {
-            luckyVersion = res[1].Version || 'Unknown';
-            isV3 = parseInt(luckyVersion, 10) >= 3;
-        });
+    load: async function() {
+        const [, info] = await Promise.all([
+            uci.load('lucky'), L.resolveDefault(getLuckyInfo(), {})
+        ]);
+        luckyVersion = info.Version || 'Unknown';
+        isV3 = parseInt(luckyVersion, 10) >= 3;
     },
 
     render: function() {
@@ -131,6 +129,12 @@ return view.extend({
                 console.error('Lucky action failed:', err);
                 refreshStatus();
             });
+        };
+        const addFlagButton = (id, title, desc, flag, okMsg) => {
+            const b = s.option(form.Button, id, title, desc);
+            b.inputtitle = title;
+            b.inputstyle = 'apply';
+            b.onclick = () => runCoreFlag(flag, okMsg);
         };
 
         m = new form.Map('lucky', 'Lucky',
@@ -187,19 +191,13 @@ return view.extend({
             o.rmempty = false;
         }
 
-        o = s.option(form.Button, '_newpassword', _('ResetUser'),
-                _('Reset account and password to initial values'));
-        o.inputtitle = _('ResetUser');
-        o.inputstyle = 'apply';
-        o.onclick = () => runCoreFlag('-rResetUser',
-                _('Username and password reset successfully to 666'));
+        addFlagButton('_newpassword', _('ResetUser'),
+                _('Reset account and password to initial values'),
+                '-rResetUser', _('Username and password reset successfully to 666'));
 
-        if (isV3) {
-            o = s.option(form.Button, '_disable2fa', _('Disable 2FA'));
-            o.inputtitle = _('Disable 2FA');
-            o.inputstyle = 'apply';
-            o.onclick = () => runCoreFlag('-rDisable2FA', _('2FA verification disabled'));
-        }
+        if (isV3)
+            addFlagButton('_disable2fa', _('Disable 2FA'), null,
+                    '-rDisable2FA', _('2FA verification disabled'));
 
         return m.render();
     }
