@@ -90,11 +90,9 @@ jobs:
           if any(x not in TARGETS for x in targets):
               raise SystemExit(f'invalid arch: {target}, choose from {TARGETS} or All')
           lucky = parse(os.environ['RAW_LUCKY_ARCHS'], 'lucky_arch')
-          if len(lucky) == 1 and lucky[0].lower() == 'all':
-              lucky = ALL_ARCHS[:]
-          else:
-              lucky = [ALIASES.get(x.lower(), x) for x in lucky]
-              lucky = list(dict.fromkeys(lucky))
+          lucky = [x for y in lucky for x in (ALL_ARCHS if y.lower() == 'all' else [y])]
+          lucky = [ALIASES.get(x.lower(), x) for x in lucky]
+          lucky = list(dict.fromkeys(lucky))
           fmt = os.environ['RAW_FORMAT'].strip().lower()
           formats = FORMATS[:] if fmt == 'all' else [fmt]
           if any(x not in FORMATS for x in formats):
@@ -125,15 +123,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The SDK action's docker run forwards only a fixed env whitelist, so
+      # custom LUCKY_* vars never reach make. Write them into the feed source.
+      - name: Set build variables
+        env:
+          CORE_VERSION: ${{ matrix.version }}
+          CORE_VARIANT: ${{ matrix.variant }}
+          CORE_ARCH: ${{ matrix.lucky_arch }}
+        run: |
+          f=luci-app-lucky/Makefile
+          sed -i \
+            -e "s|^LUCKY_VERSION?=.*|LUCKY_VERSION:=$CORE_VERSION|" \
+            -e "s|^LUCKY_VARIANT?=.*|LUCKY_VARIANT:=$CORE_VARIANT|" \
+            -e "/^LUCKY_VARIANT:=/a LUCKY_ARCH:=$CORE_ARCH" \
+            "$f"
+          grep -n '^LUCKY_' "$f"
       - name: Build packages
         uses: sbwml/openwrt-gh-action-sdk@go1.25
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
           FEEDNAME: packages_ci
           PACKAGES: luci-app-lucky
-          LUCKY_VARIANT: ${{ matrix.variant }}
-          LUCKY_VERSION: ${{ matrix.version }}
-          LUCKY_ARCH: ${{ matrix.lucky_arch }}
           NO_REFRESH_CHECK: true
 
       - name: Prepare artifacts
@@ -158,6 +168,10 @@ jobs:
           done
           for f in "$d"/lucky[_-]*."$ext"; do
             [ -e "$f" ] || continue
+            case "$(basename "$f")" in
+              *"${{ matrix.version }}"*) ;;
+              *) echo "::error::core package $(basename "$f") is not version ${{ matrix.version }}"; exit 1 ;;
+            esac
             [ "$f" = "$d/lucky_${core}.${ext}" ] || mv "$f" "$d/lucky_${core}.${ext}"
           done
 
@@ -181,6 +195,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: V${{ matrix.version }}_*
           path: dist
       - name: Create release archives
         run: |

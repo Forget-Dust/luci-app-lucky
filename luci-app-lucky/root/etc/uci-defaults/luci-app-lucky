@@ -15,4 +15,11 @@ mkdir -p /etc/lucky || exit 1
 [ -L /etc/lucky.daji ] || [ -e /etc/lucky.daji ] || ln -s /etc/lucky /etc/lucky.daji || exit 1
 
 rm -rf /tmp/luci-*
+
+# opkg only runs "enable" in postinst; on first boot the S99 boot point has
+# already passed. Start now so the default enabled='1' actually takes effect.
+# start_service still returns early when UCI enabled is 0.
+/etc/init.d/lucky enable
+/etc/init.d/lucky start
+
 exit 0
