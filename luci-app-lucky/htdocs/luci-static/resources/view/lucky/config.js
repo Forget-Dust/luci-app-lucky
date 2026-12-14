@@ -52,23 +52,14 @@ const getLuckyInfo = rpc.declare({
     expect: { 'Info': {} }
 });
 
-async function runCoreFlag(flag, okMsg) {
-    try {
-        const configdir = uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky';
-        const res = await fs.exec('/usr/bin/lucky', [flag, '-cd', configdir]);
-        if (res.code === 0)
-            alert(_('SUCCESS:') + '\n' + okMsg);
-    } catch (err) { }
-}
-
-function renderStatus(info, webport, safe_url, version) {
+function renderStatus(info, webport, safe_url) {
     const isRunning = info.running;
     const color = isRunning ? 'green' : 'red';
     const icon = isRunning ? '✓' : '✗';
     const statusText = isRunning ? _('RUNNING') : _('NOT RUNNING');
     let html = String.format(
         '<em><span style="color:%s">%s <strong>%s - %s %s - %s</strong></span></em>',
-        color, icon, 'Lucky', _('Version'), version, statusText
+        color, icon, 'Lucky', _('Version'), luckyVersion, statusText
     );
 
     if (isRunning) {
@@ -101,7 +92,7 @@ function refreshStatus() {
         if (el)
             el.innerHTML = renderStatus(info,
                 uci.get('lucky', 'lucky', 'port') || '16601',
-                uci.get('lucky', 'lucky', 'safe') || '', luckyVersion);
+                uci.get('lucky', 'lucky', 'safe') || '');
     }).catch(function(err) {
         console.error('Poll error:', err);
     });
@@ -187,8 +178,14 @@ return view.extend({
                 _('Reset account and password to initial values'));
         o.inputtitle = _('ResetUser');
         o.inputstyle = 'apply';
-        o.onclick = () => runCoreFlag('-rResetUser',
-                _('Username and password reset successfully to 666'));
+        o.onclick = async function() {
+            try {
+                const res = await fs.exec('/usr/bin/lucky',
+                    ['-rResetUser', '-cd', uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky']);
+                if (res.code === 0)
+                    alert(_('SUCCESS:') + '\n' + _('Username and password reset successfully to 666'));
+            } catch (err) { }
+        };
 
         return m.render();
     }

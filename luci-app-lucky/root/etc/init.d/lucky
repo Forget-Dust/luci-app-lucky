@@ -37,11 +37,11 @@ LOG(){
 	logger -t lucky -p warn "$1"
 }
 
-# reload does not run stop_service, so the old instance must be gone before
-# -setconf: on TERM it flushes its in-memory config over our new values.
-# Match the command line: pidof/comm would match THIS init script (a #! script's
-# comm is "lucky"), and pidof with a path only compares /proc/PID/exe, which is
-# not stable across core versions. ^ keeps it from matching the init script.
+# reload skips stop_service, so the old instance must die before -setconf
+# (on TERM it flushes its in-memory config over our new values).
+# ^$PROG matches the command line: pidof/comm would match THIS script (a #!
+# script's comm is "lucky"), and pidof with a path compares /proc/PID/exe,
+# unstable across core versions.
 kill_old() {
 	local pids i=0
 	pids=$(pgrep -f "^$PROG") || :
@@ -55,19 +55,31 @@ kill_old() {
 	return 0
 }
 
-# -setconf writes offline; the new procd instance reads it on start.
+# ONE ordered writer for all three UCI values, only after kill_old: the
+# official -r* flags need a RUNNING instance, which then saves its whole
+# config; mixing them with -setconf gave two writers and lost SafeURL on v3.
 sync_conf() {
-	local want got
+	local f="$CONFDIR/lucky_base.lkcf" want info got wan_got
 
 	$PROG -setconf -key AdminWebListenPort -value $1 -cd $CONFDIR
 	$PROG -setconf -key SafeURL -value "$2" -cd $CONFDIR
+	# -setconf ignores this key in v3, so patch it last.
+	if [ -n "$3" ] && [ -f "$f" ]; then
+		sed -i "s|\"AllowInternetaccess\"[[:space:]]*:[[:space:]]*[a-z]*|\"AllowInternetaccess\": $3|" "$f"
+	fi
 
+	info=$($PROG -baseConfInfo -cd $CONFDIR 2>/dev/null)
 	# Lucky normalizes SafeURL to /<name>; compare with leading slashes stripped.
 	want=$(printf '%s' "$2" | sed 's|^/*||')
-	got=$($PROG -baseConfInfo -cd $CONFDIR 2>/dev/null |
+	got=$(printf '%s' "$info" |
 		sed -n 's/.*"SafeURL"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' |
 		sed 's|^/*||')
 	[ "x$want" = "x$got" ] || LOG "SafeURL sync mismatch: UCI='$2' lucky='$got'"
+	if [ -n "$3" ]; then
+		wan_got=$(printf '%s' "$info" |
+			sed -n 's/.*"AllowInternetaccess"[[:space:]]*:[[:space:]]*\([a-z]*\).*/\1/p')
+		[ "x$3" = "x$wan_got" ] || LOG "AllowInternetaccess sync mismatch: UCI='$3' lucky='$wan_got'"
+	fi
 }
 
 start_service() {
@@ -85,13 +97,9 @@ start_service() {
 	read uptime < /proc/uptime
 	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
 
-	# Official v3+ "realtime" flag: run while the old instance is still alive.
-	# -setconf silently ignores this key. UCI option exists only on v3 installs.
-	[ -n "$wan" ] && $PROG -rSetAllowInternetaccess "$wan" -cd $CONFDIR
-
 	kill_old
 
-	sync_conf "$port" "$safeurl"
+	sync_conf "$port" "$safeurl" "$wan"
 
 	procd_open_instance
 	procd_set_param command $PROG
