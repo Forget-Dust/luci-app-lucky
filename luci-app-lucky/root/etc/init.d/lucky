@@ -9,7 +9,7 @@ CONFDIR=/etc/lucky
 
 # uci-defaults only creates the link; full repair happens at every start.
 check_confdir_link() {
-	local src=/etc/lucky dst=/etc/lucky.daji
+	local src=$CONFDIR dst=/etc/lucky.daji
 
 	[ -L "$src" ] && [ ! -d "$src" ] && rm -f "$src"
 	[ -e "$src" ] || mkdir -p "$src" || return 1
@@ -71,9 +71,8 @@ start_service() {
 
 	# Kill the old instance before -setconf: on TERM it flushes its in-memory
 	# config back to lucky_base.lkcf, overwriting the values written below.
-	# Full path is required: busybox pidof matches /proc/PID/comm, which for a
-	# #! script is the script basename -- "lucky" would match THIS init script
-	# and kill -9 itself. With a path only /proc/PID/exe is compared.
+	# Full path is required: busybox pidof also matches /proc/PID/comm, which
+	# for a #! script is its basename -- "lucky" would kill THIS init script.
 	pids=$(pidof "$PROG") || :
 	[ -z "$pids" ] || kill -9 $pids 2>/dev/null || :
 

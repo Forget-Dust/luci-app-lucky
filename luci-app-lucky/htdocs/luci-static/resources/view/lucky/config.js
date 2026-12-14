@@ -45,7 +45,7 @@ async function checkProcess() {
         if (res.code === 0)
             return { running: true, pid: res.stdout.trim() };
     } catch (err) { }
-    return { running: false, pid: null };
+    return { running: false };
 }
 
 const getLuckyInfo = rpc.declare({
@@ -115,7 +115,7 @@ return view.extend({
             uci.load('lucky'),
             L.resolveDefault(getLuckyInfo(), {})
         ]).then(function(res) {
-            luckyVersion = (res[1] && res[1].Version) || 'Unknown';
+            luckyVersion = res[1].Version || 'Unknown';
             isV3 = parseInt(luckyVersion, 10) >= 3;
         });
     },
