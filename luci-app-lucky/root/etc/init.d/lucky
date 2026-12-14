@@ -71,7 +71,10 @@ start_service() {
 
 	# Kill the old instance before -setconf: on TERM it flushes its in-memory
 	# config back to lucky_base.lkcf, overwriting the values written below.
-	pids=$(pidof lucky) || :
+	# Full path is required: busybox pidof matches /proc/PID/comm, which for a
+	# #! script is the script basename -- "lucky" would match THIS init script
+	# and kill -9 itself. With a path only /proc/PID/exe is compared.
+	pids=$(pidof "$PROG") || :
 	[ -z "$pids" ] || kill -9 $pids 2>/dev/null || :
 
 	sync_conf "$port" "$safeurl" "$wan"

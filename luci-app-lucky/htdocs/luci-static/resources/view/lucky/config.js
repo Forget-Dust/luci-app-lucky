@@ -41,7 +41,7 @@ let isV3 = false;
 
 async function checkProcess() {
     try {
-        const res = await fs.exec('/bin/pidof', ['lucky']);
+        const res = await fs.exec('/bin/pidof', ['/usr/bin/lucky']);
         if (res.code === 0)
             return { running: true, pid: res.stdout.trim() };
     } catch (err) { }
