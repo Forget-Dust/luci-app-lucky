@@ -61,8 +61,6 @@ sync_conf() {
 
 	$PROG -setconf -key AdminWebListenPort -value $1 -cd $CONFDIR
 	$PROG -setconf -key SafeURL -value "$2" -cd $CONFDIR
-	# Only v3+ cores have this key; UCI option exists only on those installs.
-	[ -n "$3" ] && $PROG -setconf -key AllowInternetaccess -value "$3" -cd $CONFDIR
 
 	# Lucky normalizes SafeURL to /<name>; compare with leading slashes stripped.
 	want=$(printf '%s' "$2" | sed 's|^/*||')
@@ -87,9 +85,13 @@ start_service() {
 	read uptime < /proc/uptime
 	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
 
+	# Official v3+ "realtime" flag: run while the old instance is still alive.
+	# -setconf silently ignores this key. UCI option exists only on v3 installs.
+	[ -n "$wan" ] && $PROG -rSetAllowInternetaccess "$wan" -cd $CONFDIR
+
 	kill_old
 
-	sync_conf "$port" "$safeurl" "$wan"
+	sync_conf "$port" "$safeurl"
 
 	procd_open_instance
 	procd_set_param command $PROG

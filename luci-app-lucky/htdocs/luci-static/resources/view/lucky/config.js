@@ -29,9 +29,7 @@ const zh = {
     'Restart': '重启',
     'Stop': '停止',
     'Allow Internet Access': '外网访问',
-    'WAN switch for the admin panel (core v3+ only)': '后台外网访问开关（仅核心 v3 以上支持）',
-    'Disable 2FA': '禁用2FA验证',
-    '2FA verification disabled': '已禁用2FA验证'
+    'WAN switch for the admin panel (core v3+ only)': '后台外网访问开关（仅核心 v3 以上支持）'
 };
 const _ = (s) => zh[s] || s;
 
@@ -130,12 +128,6 @@ return view.extend({
                 refreshStatus();
             });
         };
-        const addFlagButton = (id, title, desc, flag, okMsg) => {
-            const b = s.option(form.Button, id, title, desc);
-            b.inputtitle = title;
-            b.inputstyle = 'apply';
-            b.onclick = () => runCoreFlag(flag, okMsg);
-        };
 
         m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
@@ -184,20 +176,19 @@ return view.extend({
 
         o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
 
-        // These runtime flags exist in v3+ cores only.
+        // Only v3+ cores support the WAN switch; init.d applies it on start/reload.
         if (isV3) {
             o = s.option(form.Flag, 'allowwan', _('Allow Internet Access'),
                     _('WAN switch for the admin panel (core v3+ only)'));
             o.rmempty = false;
         }
 
-        addFlagButton('_newpassword', _('ResetUser'),
-                _('Reset account and password to initial values'),
-                '-rResetUser', _('Username and password reset successfully to 666'));
-
-        if (isV3)
-            addFlagButton('_disable2fa', _('Disable 2FA'), null,
-                    '-rDisable2FA', _('2FA verification disabled'));
+        o = s.option(form.Button, '_newpassword', _('ResetUser'),
+                _('Reset account and password to initial values'));
+        o.inputtitle = _('ResetUser');
+        o.inputstyle = 'apply';
+        o.onclick = () => runCoreFlag('-rResetUser',
+                _('Username and password reset successfully to 666'));
 
         return m.render();
     }
