@@ -37,6 +37,24 @@ LOG(){
 	logger -t lucky -p warn "$1"
 }
 
+# reload does not run stop_service, so the old instance must be gone before
+# -setconf: on TERM it flushes its in-memory config over our new values.
+# Match the command line: pidof/comm would match THIS init script (a #! script's
+# comm is "lucky"), and pidof with a path only compares /proc/PID/exe, which is
+# not stable across core versions. ^ keeps it from matching the init script.
+kill_old() {
+	local pids i=0
+	pids=$(pgrep -f "^$PROG") || :
+	[ -z "$pids" ] || kill -9 $pids 2>/dev/null || :
+	while [ $i -lt 10 ]; do
+		pids=$(pgrep -f "^$PROG") || :
+		[ -z "$pids" ] && return 0
+		sleep 0.2
+		i=$((i + 1))
+	done
+	return 0
+}
+
 # -setconf writes offline; the new procd instance reads it on start.
 sync_conf() {
 	local want got
@@ -69,12 +87,7 @@ start_service() {
 	read uptime < /proc/uptime
 	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
 
-	# Kill the old instance before -setconf: on TERM it flushes its in-memory
-	# config back to lucky_base.lkcf, overwriting the values written below.
-	# Full path is required: busybox pidof also matches /proc/PID/comm, which
-	# for a #! script is its basename -- "lucky" would kill THIS init script.
-	pids=$(pidof "$PROG") || :
-	[ -z "$pids" ] || kill -9 $pids 2>/dev/null || :
+	kill_old
 
 	sync_conf "$port" "$safeurl" "$wan"
 
@@ -88,6 +101,7 @@ start_service() {
 }
 
 stop_service() {
+	kill_old
 	LOG "lucky is stop."
 }
 
