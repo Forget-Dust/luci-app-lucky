@@ -114,10 +114,9 @@ return view.extend({
             if (action !== 'restart' && action !== 'stop')
                 return;
             ev.target.disabled = true;
-            fs.exec('/etc/init.d/lucky', [action]).then(refreshStatus).catch(function(err) {
-                console.error('Lucky action failed:', err);
-                refreshStatus();
-            });
+            fs.exec('/etc/init.d/lucky', [action])
+                .catch(err => console.error('Lucky action failed:', err))
+                .then(refreshStatus);
         };
 
         m = new form.Map('lucky', 'Lucky',

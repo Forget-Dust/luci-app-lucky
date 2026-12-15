@@ -16,9 +16,8 @@ mkdir -p /etc/lucky || exit 1
 
 rm -rf /tmp/luci-*
 
-# opkg only runs "enable" in postinst; on first boot the S99 boot point has
-# already passed. Start now so the default enabled='1' actually takes effect.
-# start_service still returns early when UCI enabled is 0.
+# opkg only runs "enable"; on first boot S99 has already passed. Start now
+# so enabled='1' takes effect (start_service returns early when it is 0).
 /etc/init.d/lucky enable
 /etc/init.d/lucky start
 

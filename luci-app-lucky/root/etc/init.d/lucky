@@ -52,12 +52,10 @@ kill_old() {
 		sleep 0.2
 		i=$((i + 1))
 	done
-	return 0
 }
 
-# v3 official -r* flags are control commands to the RUNNING instance, which
-# saves its whole config. Mixing them with -setconf or a file patch gives two
-# independent writers and loses either SafeURL or AllowInternetaccess.
+# v3 -r* flags control the RUNNING instance, which saves its whole config.
+# Mixing with -setconf / file patch gives two writers, losing a value on v3.
 apply_v3() {
 	$PROG -rSetHttpAdminPort "$1" -cd $CONFDIR
 	if [ -n "$2" ]; then
@@ -68,16 +66,15 @@ apply_v3() {
 	$PROG -rSetAllowInternetaccess "$3" -cd $CONFDIR
 }
 
-# v2 (or v3 with no live instance): -setconf is the only writer, after kill_old.
-sync_v2() {
+# v2 (or v3 with no live instance): init.d is the only writer, after kill_old.
+sync_offline() {
+	local f="$CONFDIR/lucky_base.lkcf"
 	$PROG -setconf -key AdminWebListenPort -value $1 -cd $CONFDIR
 	$PROG -setconf -key SafeURL -value "$2" -cd $CONFDIR
-}
-
-patch_wan() {
-	local f="$CONFDIR/lucky_base.lkcf"
-	[ -f "$f" ] || return 0
-	sed -i "s|\"AllowInternetaccess\"[[:space:]]*:[[:space:]]*[a-z]*|\"AllowInternetaccess\": $1|" "$f"
+	# -setconf ignores this key in v3, so patch it last.
+	if [ -n "$3" ] && [ -f "$f" ]; then
+		sed -i "s|\"AllowInternetaccess\"[[:space:]]*:[[:space:]]*[a-z]*|\"AllowInternetaccess\": $3|" "$f"
+	fi
 }
 
 verify_conf() {
@@ -113,8 +110,7 @@ start_service() {
 
 	pgrep -f "^$PROG" >/dev/null && live=1
 
-	# Only one writer per start: a live v3 instance (via -r* flags), or init.d
-	# itself after the old instance is gone (via -setconf / file patch).
+	# Only one writer per start: live v3 (-r*), or init.d after kill_old.
 	if [ "$live" = 1 ] && [ -n "$wan" ]; then
 		apply_v3 "$port" "$safeurl" "$wan"
 	fi
@@ -122,8 +118,7 @@ start_service() {
 	kill_old
 
 	if [ "$live" != 1 ] || [ -z "$wan" ]; then
-		sync_v2 "$port" "$safeurl"
-		[ -n "$wan" ] && patch_wan "$wan"
+		sync_offline "$port" "$safeurl" "$wan"
 	fi
 
 	verify_conf "$safeurl" "$wan"
