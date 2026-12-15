@@ -1,5 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-only
-# Two packages from one source dir: luci-app-lucky (view) and lucky (core).
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-lucky
@@ -9,7 +7,6 @@ PKG_RELEASE:=15
 LUCKY_VERSION?=2.27.2
 LUCKY_VARIANT?=lucky_docker
 
-# LUCKY_ARCH from workflow; derive from SDK target only when unset.
 ifeq ($(origin LUCKY_ARCH),undefined)
 ifeq ($(ARCH),aarch64)
 	LUCKY_ARCH:=arm64
@@ -26,12 +23,10 @@ LUCI_TITLE:=LuCI Support for Lucky
 LUCI_DEPENDS:=+luci-base +lucky
 LUCI_PKGARCH:=$(ARCH_PACKAGES)
 
-# Plain "lucky" variant has no suffix in the archive name.
 LUCKY_SUFFIX:=$(if $(filter lucky,$(LUCKY_VARIANT)),,_$(LUCKY_VARIANT))
 LUCKY_TARBALL:=lucky_$(LUCKY_VERSION)_Linux_$(LUCKY_ARCH)$(LUCKY_SUFFIX).tar.gz
 LUCKY_URL:=https://release.66666.host/v$(LUCKY_VERSION)/$(LUCKY_VERSION)_$(LUCKY_VARIANT)/$(LUCKY_TARBALL)
 
-# luci.mk copies PKG_BUILD_DIR/root as-is, so strip core-owned files from it.
 define Build/Prepare/luci-app-lucky
 	case '$(LUCKY_ARCH)' in ''|*[!A-Za-z0-9_.-]*) echo "Invalid LUCKY_ARCH='$(LUCKY_ARCH)'" >&2; exit 1 ;; esac
 	mkdir -p $(PKG_BUILD_DIR)/usr/bin

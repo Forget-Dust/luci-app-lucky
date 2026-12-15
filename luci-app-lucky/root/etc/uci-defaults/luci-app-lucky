@@ -9,15 +9,12 @@ uci -q batch <<-EOF >/dev/null
 EOF
 }
 
-# Never overwrite existing data; init.d repairs broken links at every start.
 [ -L /etc/lucky ] && [ ! -d /etc/lucky ] && rm -f /etc/lucky
 mkdir -p /etc/lucky || exit 1
 [ -L /etc/lucky.daji ] || [ -e /etc/lucky.daji ] || ln -s /etc/lucky /etc/lucky.daji || exit 1
 
 rm -rf /tmp/luci-*
 
-# opkg only runs "enable"; on first boot S99 has already passed. Start now
-# so enabled='1' takes effect (start_service returns early when it is 0).
 /etc/init.d/lucky enable
 /etc/init.d/lucky start
 

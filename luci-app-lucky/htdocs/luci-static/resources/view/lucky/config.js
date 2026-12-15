@@ -6,7 +6,6 @@
 'require view';
 'require fs';
 
-/* Translation kept here so luci.mk does not emit a separate i18n package */
 const zh = {
     'ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666': 'IPv4/IPv6端口转发,动态域名服务,http/https反向代理，默认用户名密码666..',
     'Collecting data...': '收集数据...',
@@ -33,7 +32,6 @@ const zh = {
 };
 const _ = (s) => zh[s] || s;
 
-/* -info is fetched once on load: version for the status bar and the v3 gate. */
 let luckyVersion = 'Unknown';
 
 async function checkProcess() {
@@ -164,7 +162,6 @@ return view.extend({
 
         o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
 
-        // Only v3+ cores support the WAN switch; init.d applies it on start/reload.
         if (parseInt(luckyVersion, 10) >= 3) {
             o = s.option(form.Flag, 'allowwan', _('Allow Internet Access'),
                     _('WAN switch for the admin panel (core v3+ only)'));

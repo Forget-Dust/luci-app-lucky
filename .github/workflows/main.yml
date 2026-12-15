@@ -71,7 +71,6 @@ jobs:
 
           TARGETS = ['x86_64', 'aarch64_generic']
           FORMATS = ['ipk', 'apk']
-          # 24.10 is opkg/ipk; main (SNAPSHOT) switched to apk in Nov 2024.
           SDK_FOR_FORMAT = {'ipk': 'openwrt-24.10', 'apk': 'SNAPSHOT'}
           ALL_ARCHS = ['x86_64', 'i386', 'arm64', 'armv7']
           ALIASES = {'x86': 'x86_64', 'amd64': 'x86_64', '386': 'i386'}
@@ -123,8 +122,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # The SDK action's docker run forwards only a fixed env whitelist, so
-      # custom LUCKY_* vars never reach make. Write them into the feed source.
       - name: Set build variables
         env:
           CORE_VERSION: ${{ matrix.version }}

@@ -1,5 +1,4 @@
 #!/usr/bin/ucode
-// SPDX-License-Identifier: GPL-2.0-only
 'use strict';
 
 import { access, popen } from 'fs';

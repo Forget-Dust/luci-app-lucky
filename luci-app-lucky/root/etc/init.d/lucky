@@ -7,7 +7,6 @@ CONF=lucky
 PROG=/usr/bin/lucky
 CONFDIR=/etc/lucky
 
-# uci-defaults only creates the link; full repair happens at every start.
 check_confdir_link() {
 	local src=$CONFDIR dst=/etc/lucky.daji
 
@@ -28,11 +27,6 @@ LOG(){
 	logger -t lucky -p warn "$1"
 }
 
-# reload skips stop_service, so the old instance must die before -setconf
-# (on TERM it flushes its in-memory config over our new values).
-# ^$PROG matches the command line: pidof/comm would match THIS script (a #!
-# script's comm is "lucky"), and pidof with a path compares /proc/PID/exe,
-# unstable across core versions.
 kill_old() {
 	local pids i=0
 	pids=$(pgrep -f "^$PROG") || :
@@ -45,8 +39,6 @@ kill_old() {
 	done
 }
 
-# v3 -r* flags control the RUNNING instance, which saves its whole config.
-# Mixing with -setconf / file patch gives two writers, losing a value on v3.
 apply_v3() {
 	$PROG -rSetHttpAdminPort "$1" -cd $CONFDIR
 	if [ -n "$2" ]; then
@@ -57,12 +49,10 @@ apply_v3() {
 	$PROG -rSetAllowInternetaccess "$3" -cd $CONFDIR
 }
 
-# v2 (or v3 with no live instance): init.d is the only writer, after kill_old.
 sync_offline() {
 	local f="$CONFDIR/lucky_base.lkcf"
 	$PROG -setconf -key AdminWebListenPort -value $1 -cd $CONFDIR
 	$PROG -setconf -key SafeURL -value "$2" -cd $CONFDIR
-	# -setconf ignores this key in v3, so patch it last.
 	if [ -n "$3" ] && [ -f "$f" ]; then
 		sed -i "s|\"AllowInternetaccess\"[[:space:]]*:[[:space:]]*[a-z]*|\"AllowInternetaccess\": $3|" "$f"
 	fi
@@ -71,7 +61,6 @@ sync_offline() {
 verify_conf() {
 	local info want got wan_got
 	info=$($PROG -baseConfInfo -cd $CONFDIR 2>/dev/null)
-	# Lucky normalizes SafeURL to /<name>; compare with leading slashes stripped.
 	want=$(printf '%s' "$1" | sed 's|^/*||')
 	got=$(printf '%s' "$info" |
 		sed -n 's/.*"SafeURL"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' |
@@ -101,7 +90,6 @@ start_service() {
 
 	pgrep -f "^$PROG" >/dev/null && [ -n "$wan" ] && use_v3=1
 
-	# Only one writer: live v3 (-r*), or init.d after kill_old.
 	[ "$use_v3" = 1 ] && apply_v3 "$port" "$safeurl" "$wan"
 	kill_old
 	[ "$use_v3" = 0 ] && sync_offline "$port" "$safeurl" "$wan"
