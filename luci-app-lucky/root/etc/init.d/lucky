@@ -122,18 +122,6 @@ stop_service() {
 	LOG "lucky is stop."
 }
 
-# rc.common reload() = start (no service delete) without reload_service; on
-# v2 procd respawns the killed instance before -setconf writes, reading old
-# config. restart's stop() issues service delete first. v3 keeps start: -r*
-# flags make the live instance save the new config, so respawn reads it.
-reload_service() {
-	if [ -n "$(uci -q get $CONF.$CONF.allowwan)" ]; then
-		start
-	else
-		restart
-	fi
-}
-
 service_triggers() {
 	procd_add_reload_trigger lucky
 }
