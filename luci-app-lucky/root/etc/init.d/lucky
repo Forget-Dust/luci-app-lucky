@@ -28,15 +28,7 @@ LOG(){
 }
 
 kill_old() {
-	local pids i=0
-	pids=$(pgrep -f "^$PROG") || :
-	[ -z "$pids" ] || kill -9 $pids 2>/dev/null || :
-	while [ $i -lt 10 ]; do
-		pids=$(pgrep -f "^$PROG") || :
-		[ -z "$pids" ] && return 0
-		sleep 0.2
-		i=$((i + 1))
-	done
+	pgrep -f "$PROG" | xargs kill -9 >/dev/null 2>&1
 }
 
 apply_v3() {
@@ -88,7 +80,7 @@ start_service() {
 	read uptime < /proc/uptime
 	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
 
-	pgrep -f "^$PROG" >/dev/null && [ -n "$wan" ] && use_v3=1
+	pgrep -f "$PROG" >/dev/null && [ -n "$wan" ] && use_v3=1
 
 	[ "$use_v3" = 1 ] && apply_v3 "$port" "$safeurl" "$wan"
 	kill_old
