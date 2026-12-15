@@ -35,7 +35,6 @@ const _ = (s) => zh[s] || s;
 
 /* -info is fetched once on load: version for the status bar and the v3 gate. */
 let luckyVersion = 'Unknown';
-let isV3 = false;
 
 async function checkProcess() {
     try {
@@ -68,7 +67,7 @@ function renderStatus(info, webport, safe_url) {
 
         let url = String.format('http://%s:%s/', window.location.hostname, webport);
         if (safe_url && safe_url.trim() !== '')
-            url += safe_url.trim().replace(/^\/+/, '') + '/';
+            url += safe_url.trim().replace(/^\/+|\/+$/g, '') + '/';
         html += String.format(
             '<input class="cbi-button cbi-button-reload" type="button" style="margin-left: 20px" value="%s" onclick="window.open(\'%s\')">',
             _('Open Web Interface'), url
@@ -104,7 +103,6 @@ return view.extend({
             uci.load('lucky'), L.resolveDefault(getLuckyInfo(), {})
         ]);
         luckyVersion = info.Version || 'Unknown';
-        isV3 = parseInt(luckyVersion, 10) >= 3;
     },
 
     render: function() {
@@ -167,7 +165,7 @@ return view.extend({
         o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
 
         // Only v3+ cores support the WAN switch; init.d applies it on start/reload.
-        if (isV3) {
+        if (parseInt(luckyVersion, 10) >= 3) {
             o = s.option(form.Flag, 'allowwan', _('Allow Internet Access'),
                     _('WAN switch for the admin panel (core v3+ only)'));
             o.rmempty = false;

@@ -15,21 +15,12 @@ check_confdir_link() {
 	[ -e "$src" ] || mkdir -p "$src" || return 1
 	[ -d "$src" ] || { echo "$src is not a directory" >&2; return 1; }
 
-	if [ -L "$dst" ]; then
-		if [ "$(readlink "$dst")" = "$src" ] && [ -d "$dst" ]; then
-			return 0
-		fi
-		[ -d "$dst" ] && return 0
-		rm -f "$dst"
-	elif [ -e "$dst" ]; then
-		[ -d "$dst" ] && return 0
-		echo "$dst exists but is not a directory" >&2
-		return 1
-	fi
+	[ -d "$dst" ] && return 0
+	[ -L "$dst" ] && rm -f "$dst"
+	[ -e "$dst" ] && { echo "$dst exists but is not a directory" >&2; return 1; }
 
 	ln -s "$src" "$dst" || return 1
 	[ -d "$dst" ] || { echo "failed to link $dst -> $src" >&2; return 1; }
-	return 0
 }
 
 LOG(){
@@ -94,7 +85,7 @@ verify_conf() {
 }
 
 start_service() {
-	local enabled port safeurl delay uptime wan live=0
+	local enabled port safeurl delay uptime wan use_v3=0
 
 	enabled=$(uci -q get $CONF.$CONF.enabled ) || enabled="0"
 	port=$(uci -q get $CONF.$CONF.port ) || port="16601"
@@ -108,18 +99,12 @@ start_service() {
 	read uptime < /proc/uptime
 	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
 
-	pgrep -f "^$PROG" >/dev/null && live=1
+	pgrep -f "^$PROG" >/dev/null && [ -n "$wan" ] && use_v3=1
 
-	# Only one writer per start: live v3 (-r*), or init.d after kill_old.
-	if [ "$live" = 1 ] && [ -n "$wan" ]; then
-		apply_v3 "$port" "$safeurl" "$wan"
-	fi
-
+	# Only one writer: live v3 (-r*), or init.d after kill_old.
+	[ "$use_v3" = 1 ] && apply_v3 "$port" "$safeurl" "$wan"
 	kill_old
-
-	if [ "$live" != 1 ] || [ -z "$wan" ]; then
-		sync_offline "$port" "$safeurl" "$wan"
-	fi
+	[ "$use_v3" = 0 ] && sync_offline "$port" "$safeurl" "$wan"
 
 	verify_conf "$safeurl" "$wan"
 
@@ -135,6 +120,18 @@ start_service() {
 stop_service() {
 	kill_old
 	LOG "lucky is stop."
+}
+
+# rc.common reload() = start (no service delete) without reload_service; on
+# v2 procd respawns the killed instance before -setconf writes, reading old
+# config. restart's stop() issues service delete first. v3 keeps start: -r*
+# flags make the live instance save the new config, so respawn reads it.
+reload_service() {
+	if [ -n "$(uci -q get $CONF.$CONF.allowwan)" ]; then
+		start
+	else
+		restart
+	fi
 }
 
 service_triggers() {
