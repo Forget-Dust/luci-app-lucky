@@ -27,10 +27,6 @@ LOG(){
 	logger -t lucky -p warn "$1"
 }
 
-kill_old() {
-	pgrep -f "$PROG" | xargs kill -9 >/dev/null 2>&1
-}
-
 apply_v3() {
 	$PROG -rSetHttpAdminPort "$1" -cd $CONFDIR
 	if [ -n "$2" ]; then
@@ -83,7 +79,7 @@ start_service() {
 	pgrep -f "$PROG" >/dev/null && [ -n "$wan" ] && use_v3=1
 
 	[ "$use_v3" = 1 ] && apply_v3 "$port" "$safeurl" "$wan"
-	kill_old
+	pgrep -f "$PROG" | xargs kill -9 >/dev/null 2>&1
 	[ "$use_v3" = 0 ] && sync_offline "$port" "$safeurl" "$wan"
 
 	verify_conf "$safeurl" "$wan"
@@ -98,7 +94,7 @@ start_service() {
 }
 
 stop_service() {
-	kill_old
+	pgrep -f "$PROG" | xargs kill -9 >/dev/null 2>&1
 	LOG "lucky is stop."
 }
 
