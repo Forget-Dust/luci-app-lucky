@@ -21,7 +21,7 @@ endif
 
 LUCI_TITLE:=LuCI Support for Lucky
 LUCI_DEPENDS:=+luci-base +lucky
-LUCI_PKGARCH:=$(ARCH_PACKAGES)
+LUCI_PKGARCH:=all
 
 LUCKY_SUFFIX:=$(if $(filter lucky,$(LUCKY_VARIANT)),,_$(LUCKY_VARIANT))
 LUCKY_TARBALL:=lucky_$(LUCKY_VERSION)_Linux_$(LUCKY_ARCH)$(LUCKY_SUFFIX).tar.gz
