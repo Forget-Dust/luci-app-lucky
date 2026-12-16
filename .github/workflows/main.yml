@@ -199,13 +199,13 @@ jobs:
           for d in dist/V${{ matrix.version }}_*; do
             [ -d "$d" ] || continue
             name=$(basename "$d")
-            tar -zcf "${name}.tar.gz" -C "$d" $(ls "$d")
+            zip -j -q "${name}.zip" "$d"/*
           done
       - name: Upload to release
-        if: ${{ hashFiles(format('V{0}_*.tar.gz', matrix.version)) != '' }}
+        if: ${{ hashFiles(format('V{0}_*.zip', matrix.version)) != '' }}
         uses: ncipollo/release-action@v1
         with:
           tag: V${{ matrix.version }}
           name: V${{ matrix.version }}
           allowUpdates: true
-          artifacts: V${{ matrix.version }}_*.tar.gz
+          artifacts: V${{ matrix.version }}_*.zip
