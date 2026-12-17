@@ -9,6 +9,8 @@
 const zh = {
     'ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666': 'IPv4/IPv6端口转发,动态域名服务,http/https反向代理，默认用户名密码666..',
     'Collecting data...': '收集数据...',
+    'Service Status': '服务状态',
+    'Basic Settings': '基本设置',
     'Enable': '启用',
     'Set the Lucky access port': '设置访问端口',
     'Config Directory': '配置目录',
@@ -129,22 +131,26 @@ function refreshStatus() {
     });
 }
 
-function multiCard(title, labels) {
-    const vals = labels.map(() => E('div', { 'style': 'font-size:15px;font-weight:600;color:#243746' }, '-'));
-    const cell = (label, val) => E('div', { 'style': 'flex:1;min-width:0' }, [
-        E('div', { 'style': 'font-size:11px;color:#7c8894' }, label), val
-    ]);
-    const card = E('div', { 'class': 'cbi-value', 'style': 'border:1px solid #e1e6eb;border-radius:4px;padding:10px 14px;background:#fcfdfe;flex:1' }, [
-        E('div', { 'style': 'font-size:11px;color:#7c8894' }, title),
-        E('div', { 'style': 'display:flex;gap:12px;margin:4px 0' }, labels.map((l, i) => cell(l, vals[i])))
-    ]);
-    return { card: card, vals: vals };
-}
-
-const listStyle = 'display:flex;flex-wrap:wrap;border-top:1px solid #eef1f4';
-const itemStyle = 'display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eef1f4;flex:1 1 25%;min-width:0;flex-wrap:wrap';
+const rowStyle = 'display:flex;flex-wrap:wrap;border-top:1px solid #eef1f4';
+const cellStyle = 'display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eef1f4;flex:1 1 25%;min-width:0;flex-wrap:wrap';
 const mutedStyle = 'font-size:11px;color:#8a97a3';
 const labelStyle = mutedStyle + ';flex:none';
+const valueStyle = 'font-size:15px;font-weight:600;color:#243746';
+
+function cell(children) {
+    return E('div', { 'style': cellStyle }, children);
+}
+
+function value() {
+    return E('div', { 'style': valueStyle }, '-');
+}
+
+function statRow(group, labels, vals) {
+    return E('div', { 'style': rowStyle },
+        [cell([E('span', { 'style': labelStyle }, group)])].concat(
+            labels.map((l, i) => cell([E('span', { 'style': labelStyle }, l), vals[i]]))));
+}
+
 function layoutBasic(node) {
     const box = node.querySelector('#cbi-lucky-lucky');
     if (!box) return;
@@ -204,25 +210,45 @@ return view.extend({
         s = m.section(form.TypedSection);
         s.render = function() {
             poll.add(refreshStatus, 5);
-            const res = multiCard(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')]);
-            const up = multiCard(_('Uptime'), ['Lucky 运行', '系统运行']);
-            const cards = E('div', { 'style': 'display:flex;gap:12px;margin-top:12px' }, [res.card, up.card]);
-            const bar = E('div', { 'class': 'cbi-section', id: 'status_bar' }, [
+            const v = [value(), value(), value(), value(), value()];
+            const bar = E('div', { 'class': 'cbi-section' }, [
+                E('h3', {}, _('Service Status')),
                 E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
-                cards,
-                E('div', { 'style': 'text-align: right; font-style: italic;' },
-                    E('span', {}, [
-                        '© github ',
-                        E('a', { 'href': 'https://github.com/sirpdboy', 'target': '_blank',
-                                 'style': 'text-decoration: none;' }, 'by sirpdboy')
-                    ]))
+                statRow(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')], v.slice(0, 3)),
+                statRow(_('Uptime'), ['Lucky 运行', '系统运行'], v.slice(3, 5))
             ]);
             bar.addEventListener('click', handleAction);
-            statNodes = { cpu: res.vals[0], mem: res.vals[1], disk: res.vals[2], lucky: up.vals[0], sys: up.vals[1] };
+            statNodes = { cpu: v[0], mem: v[1], disk: v[2], lucky: v[3], sys: v[4] };
             return bar;
         };
 
+        s = m.section(form.TypedSection);
+        s.title = _('Process Guard (Respawn)');
+        s.render = function() {
+            const c = E('div', { 'class': 'cbi-section' }, [E('h3', {}, this.title)]);
+            const grid = E('div', { 'style': rowStyle });
+            [['respawn_threshold', _('Respawn threshold (s)'), '3600'],
+             ['respawn_timeout', _('Respawn timeout (s)'), '5'],
+             ['respawn_retry', _('Respawn retry'), '5']].forEach(function(x) {
+                const inp = E('input', { 'type': 'text', 'style': 'width:110px;padding:5px 8px;border:1px solid #cdd6de;border-radius:3px;font-size:12px' });
+                inp.value = uci.get('lucky', 'lucky', x[0]) || x[2];
+                inp.addEventListener('change', function() {
+                    uci.set('lucky', 'lucky', x[0], inp.value);
+                });
+                grid.appendChild(cell([
+                    E('span', { 'style': labelStyle }, x[1]),
+                    inp,
+                    E('span', { 'style': mutedStyle },
+                        x[0] === 'respawn_threshold' ? '进程存活超过该秒数后重试计数归零' :
+                        x[0] === 'respawn_timeout' ? '意外退出后等待该秒数再拉起' : '连续失败达到该次数后放弃拉起（0 = 不限）')
+                ]));
+            });
+            c.appendChild(grid);
+            return c;
+        };
+
         s = m.section(form.NamedSection, 'lucky', 'lucky');
+        s.title = _('Basic Settings');
 
         o = s.option(form.Flag, 'enabled', _('Enable'));
         o.default = o.enabled;
@@ -269,36 +295,15 @@ return view.extend({
             } catch (err) { }
         };
 
-        s = m.section(form.TypedSection);
-        s.title = _('Process Guard (Respawn)');
-        s.render = function() {
-            const c = E('div', { 'class': 'cbi-section' }, [
-                E('h3', {}, this.title)
-            ]);
-            const grid = E('div', { 'style': listStyle });
-            [['respawn_threshold', _('Respawn threshold (s)'), '3600'],
-             ['respawn_timeout', _('Respawn timeout (s)'), '5'],
-             ['respawn_retry', _('Respawn retry'), '5']].forEach(function(x) {
-                const inp = E('input', { 'type': 'text', 'style': 'width:110px;padding:5px 8px;border:1px solid #cdd6de;border-radius:3px;font-size:12px' });
-                inp.value = uci.get('lucky', 'lucky', x[0]) || x[2];
-                inp.addEventListener('change', function() {
-                    uci.set('lucky', 'lucky', x[0], inp.value);
-                });
-                grid.appendChild(E('div', { 'style': itemStyle }, [
-                    E('span', { 'style': labelStyle }, x[1]),
-                    inp,
-                    E('span', { 'style': mutedStyle },
-                        x[0] === 'respawn_threshold' ? '进程存活超过该秒数后重试计数归零' :
-                        x[0] === 'respawn_timeout' ? '意外退出后等待该秒数再拉起' : '连续失败达到该次数后放弃拉起（0 = 不限）')
-                ]));
-            });
-            c.appendChild(grid);
-            return c;
-        };
-
         return m.render().then(function(node) {
             layoutBasic(node);
             hoistActions(node, 10);
+            node.appendChild(E('div', { 'style': 'text-align: right; font-style: italic;' },
+                E('span', {}, [
+                    '© github ',
+                    E('a', { 'href': 'https://github.com/sirpdboy', 'target': '_blank',
+                             'style': 'text-decoration: none;' }, 'by sirpdboy')
+                ])));
             return node;
         });
     }
