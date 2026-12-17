@@ -158,10 +158,23 @@ function layoutBasic(node) {
     box.style.gap = '0 24px';
     for (const el of box.children) {
         el.style.minWidth = '0';
+        el.style.margin = '0';
+        el.style.padding = '6px 0';
         const label = el.querySelector('.cbi-value-title');
         if (label) {
             label.style.width = 'auto';
             label.style.minWidth = '110px';
+        }
+        const field = el.querySelector('.cbi-value-field');
+        const desc = el.querySelector('.cbi-value-description');
+        if (field && desc) {
+            field.style.display = 'flex';
+            field.style.alignItems = 'center';
+            field.style.flexWrap = 'wrap';
+            field.style.gap = '12px';
+            desc.style.margin = '0';
+            desc.style.flex = '1 1 auto';
+            desc.style.minWidth = '0';
         }
     }
     [['enabled', 1, 1], ['allowwan', 1, 2],
@@ -196,7 +209,8 @@ return view.extend({
             uci.load('lucky'), L.resolveDefault(getLuckyInfo(), {})
         ]);
         luckyVersion = info.Version || 'Unknown';
-        luckyMeta = [info.VersionName && ' - ' + _('Type') + ' ' + info.VersionName,
+        const variant = info.Variant || info.VersionName;
+        luckyMeta = [variant && ' - ' + _('Type') + ' ' + variant,
                      info.ARCH && ' - ' + _('Arch') + ' ' + info.ARCH].filter(Boolean).join('');
     },
 

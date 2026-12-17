@@ -17,7 +17,7 @@ OpenWrt 的 LuCI 界面插件，用于管理 [Lucky](https://github.com/gdy666/l
 
 单页整合，无页签、无子菜单，从上到下两个区块：
 
-- **服务状态** — 运行中/未运行、版本、类型（二进制自报的 `VersionName`，如 `lucky`、`lucky_docker`、`wanji`、`wanji_docker`）、架构（二进制自报的 `ARCH`）、PID，右侧「打开WEB界面 / 重启 / 停止」；下方两行行式指标：资源占用（CPU / 内存 / 磁盘使用率）与运行时长（系统运行 / Lucky 运行）。5 秒轮询刷新。
+- **服务状态** — 运行中/未运行、版本、类型（`lucky` / `lucky_docker` / `wanji` / `wanji_docker` 等实际安装的变体）、架构（二进制自报的 `ARCH`）、PID，右侧「打开WEB界面 / 重启 / 停止」；下方两行行式指标：资源占用（CPU / 内存 / 磁盘使用率）与运行时长（系统运行 / Lucky 运行）。5 秒轮询刷新。
 - **基本设置** — 两列排布：启用 / 外网访问、设置访问端口 / 配置目录、安全入口 / 重置用户密码；「保存并应用 / 保存 / 复位」置于重置用户密码行的末尾列。
 
 > 界面图为设计稿渲染，非实机截图。
@@ -25,6 +25,7 @@ OpenWrt 的 LuCI 界面插件，用于管理 [Lucky](https://github.com/gdy666/l
 ### 特性
 
 - **系统级资源统计**：CPU 使用率取 `/proc/stat` 两次采样差值，内存使用率取 `(MemTotal - MemAvailable) / MemTotal`，磁盘使用率取 `df -k /overlay`（回落 `/`）的已用率，三项统一为百分比。CPU 首轮轮询显示 `-`，需两个采样点。
+- **类型回读**：核心包构建时把 `LUCKY_VARIANT` 写入 `/usr/share/lucky/variant`，`get_Info` 回读为 `Variant` 并显示；该文件缺失时回落到二进制自报的 `VersionName`。`-info` 的 `VersionName` 只区分 Lucky / 万吉系列，不含 `_docker` 后缀，因此不能单靠它判断实际变体。
 - **v3 门控**：「外网访问」开关仅在核心版本 ≥ 3 时渲染；v2 下该格留空，不会让端口等字段错位。
 - **纯构建期固定二进制**：不含运行时自动更新、定时任务、下载脚本，也不依赖 `curl`。
 
@@ -110,7 +111,7 @@ config lucky 'lucky'
 
 | 方法 | 返回 |
 |---|---|
-| `get_Info` | `/usr/bin/lucky -info` 的 JSON 结果（`Version`、`VersionName`、`ARCH` 等） |
+| `get_Info` | `/usr/bin/lucky -info` 的 JSON 结果（`Version`、`VersionName`、`ARCH` 等），外加 `Variant` |
 | `get_Stats` | `cpu_total`、`cpu_idle`、`mem_percent`、`disk_percent`、`uptime_seconds`、`sys_uptime_seconds` |
 
 ## 致谢

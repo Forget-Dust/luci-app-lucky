@@ -61,6 +61,8 @@ define Package/lucky/install
 	$(INSTALL_BIN) $(CURDIR)/root/etc/init.d/lucky $(1)/etc/init.d/lucky
 	$(INSTALL_BIN) $(CURDIR)/root/etc/uci-defaults/luci-app-lucky $(1)/etc/uci-defaults/luci-app-lucky
 	$(INSTALL_CONF) $(CURDIR)/root/etc/config/lucky $(1)/etc/config/lucky
+	$(INSTALL_DIR) $(1)/usr/share/lucky
+	printf '%s\n' '$(LUCKY_VARIANT)' > $(1)/usr/share/lucky/variant
 endef
 
 include $(TOPDIR)/feeds/luci/luci.mk
