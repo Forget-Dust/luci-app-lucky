@@ -75,28 +75,29 @@ function renderStatus(info, webport, safe_url) {
         color, icon, 'Lucky', _('Version'), luckyVersion, statusText
     );
 
-    if (isRunning) {
-        if (info.pid)
-            html += String.format('<em> - <strong>PID: %s</strong></em>', info.pid);
+    if (isRunning && info.pid)
+        html += String.format('<em> - <strong>PID: %s</strong></em>', info.pid);
 
+    let buttons = '';
+    if (isRunning) {
         let url = String.format('http://%s:%s/', window.location.hostname, webport);
         if (safe_url && safe_url.trim() !== '')
             url += safe_url.trim().replace(/^\/+|\/+$/g, '') + '/';
-        html += String.format(
-            '<input class="cbi-button cbi-button-reload" type="button" style="margin-left: 20px" value="%s" onclick="window.open(\'%s\')">',
+        buttons += String.format(
+            '<input class="cbi-button cbi-button-reload" type="button" value="%s" onclick="window.open(\'%s\')">',
             _('Open Web Interface'), url
         );
     }
 
-    html += String.format(
-        '<input class="cbi-button cbi-button-apply" type="button" style="margin-left: 20px" data-action="restart" value="%s">',
+    buttons += String.format(
+        '<input class="cbi-button cbi-button-apply" type="button" data-action="restart" value="%s">',
         _('Restart')
     );
-    html += String.format(
-        '<input class="cbi-button cbi-button-remove" type="button" style="margin-left: 8px" data-action="stop" value="%s"%s>',
+    buttons += String.format(
+        '<input class="cbi-button cbi-button-remove" type="button" data-action="stop" value="%s"%s>',
         _('Stop'), isRunning ? '' : ' disabled'
     );
-    return html;
+    return html + String.format('<span style="margin-left:20px;display:inline-flex;gap:8px">%s</span>', buttons);
 }
 
 function renderStats(st) {
@@ -131,24 +132,25 @@ function refreshStatus() {
     });
 }
 
-const rowStyle = 'display:flex;flex-wrap:wrap;border-top:1px solid #eef1f4';
-const cellStyle = 'display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #eef1f4;flex:1 1 25%;min-width:0;flex-wrap:wrap';
+const lineStyle = '1px solid #eef1f4';
+const rowStyle = 'display:flex;flex-wrap:wrap;border-top:' + lineStyle;
+const statRowStyle = 'display:grid;grid-template-columns:110px repeat(3,1fr);border-top:' + lineStyle + ';border-bottom:' + lineStyle;
+const statCellStyle = 'display:flex;align-items:center;gap:8px;padding:8px 10px;min-width:0';
+const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
+const cellStyle = statCellStyle + ';border-bottom:' + lineStyle + ';flex:1 1 25%;flex-wrap:wrap';
 const mutedStyle = 'font-size:11px;color:#8a97a3';
 const labelStyle = mutedStyle + ';flex:none';
 const valueStyle = 'font-size:15px;font-weight:600;color:#243746';
-
-function cell(children) {
-    return E('div', { 'style': cellStyle }, children);
-}
 
 function value() {
     return E('div', { 'style': valueStyle }, '-');
 }
 
 function statRow(group, labels, vals) {
-    return E('div', { 'style': rowStyle },
-        [cell([E('span', { 'style': labelStyle }, group)])].concat(
-            labels.map((l, i) => cell([E('span', { 'style': labelStyle }, l), vals[i]]))));
+    return E('div', { 'style': statRowStyle },
+        [E('div', { 'style': groupCellStyle }, group)].concat(
+            labels.map((l, i) => E('div', { 'style': statCellStyle },
+                [E('span', { 'style': labelStyle }, l), vals[i]]))));
 }
 
 function layoutBasic(node) {
@@ -165,9 +167,14 @@ function layoutBasic(node) {
             label.style.minWidth = '110px';
         }
     }
-    ['enabled', 'allowwan', 'port', 'configdir', 'safe', '_newpassword'].forEach(function(k, i) {
-        const el = node.querySelector('#cbi-lucky-lucky-' + k);
-        if (el) el.style.order = i + 1;
+    [['enabled', 1, 1], ['allowwan', 1, 2],
+     ['port', 2, 1], ['configdir', 2, 2],
+     ['safe', 3, 1], ['_newpassword', 3, 2]].forEach(function(x) {
+        const el = node.querySelector('#cbi-lucky-lucky-' + x[0]);
+        if (el) {
+            el.style.gridRow = x[1];
+            el.style.gridColumn = x[2];
+        }
     });
 }
 
@@ -215,7 +222,7 @@ return view.extend({
                 E('h3', {}, _('Service Status')),
                 E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
                 statRow(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')], v.slice(0, 3)),
-                statRow(_('Uptime'), ['Lucky 运行', '系统运行'], v.slice(3, 5))
+                statRow(_('Uptime'), ['系统运行', 'Lucky 运行'], [v[4], v[3]])
             ]);
             bar.addEventListener('click', handleAction);
             statNodes = { cpu: v[0], mem: v[1], disk: v[2], lucky: v[3], sys: v[4] };
@@ -235,7 +242,7 @@ return view.extend({
                 inp.addEventListener('change', function() {
                     uci.set('lucky', 'lucky', x[0], inp.value);
                 });
-                grid.appendChild(cell([
+                grid.appendChild(E('div', { 'style': cellStyle }, [
                     E('span', { 'style': labelStyle }, x[1]),
                     inp,
                     E('span', { 'style': mutedStyle },
@@ -298,12 +305,6 @@ return view.extend({
         return m.render().then(function(node) {
             layoutBasic(node);
             hoistActions(node, 10);
-            node.appendChild(E('div', { 'style': 'text-align: right; font-style: italic;' },
-                E('span', {}, [
-                    '© github ',
-                    E('a', { 'href': 'https://github.com/sirpdboy', 'target': '_blank',
-                             'style': 'text-decoration: none;' }, 'by sirpdboy')
-                ])));
             return node;
         });
     }
