@@ -46,14 +46,11 @@ const _ = (s) => zh[s] || s;
 let luckyVersion = 'Unknown';
 let lastTicks = null;
 let statNodes = null;
+let actions = null;
 
 async function checkProcess() {
-    try {
-        const res = await fs.exec('/bin/pidof', ['/usr/bin/lucky']);
-        if (res.code === 0)
-            return { running: true, pid: res.stdout.trim() };
-    } catch (err) { }
-    return { running: false };
+    const res = await L.resolveDefault(fs.exec('/bin/pidof', ['/usr/bin/lucky']), {});
+    return res.code === 0 ? { running: true, pid: (res.stdout || '').trim() } : { running: false };
 }
 
 const getLuckyInfo = rpc.declare({ object: 'luci.lucky', method: 'get_Info', expect: { 'Info': {} } });
@@ -97,7 +94,10 @@ function renderStatus(info, webport, safe_url) {
         '<input class="cbi-button cbi-button-remove" type="button" data-action="stop" value="%s"%s>',
         _('Stop'), isRunning ? '' : ' disabled'
     );
-    return html + String.format('<span style="margin-left:20px;display:inline-flex;gap:8px">%s</span>', buttons);
+    return String.format(
+        '<div style="display:flex;align-items:center;justify-content:space-between">' +
+        '<span>%s</span><span style="display:inline-flex;gap:8px">%s</span></div>',
+        html, buttons);
 }
 
 function renderStats(st) {
@@ -139,7 +139,7 @@ const statCellStyle = 'display:flex;align-items:center;gap:8px;padding:8px 10px;
 const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
 const cellStyle = statCellStyle + ';border-bottom:' + lineStyle + ';flex:1 1 25%;flex-wrap:wrap';
 const mutedStyle = 'font-size:11px;color:#8a97a3';
-const labelStyle = mutedStyle + ';flex:none';
+const labelStyle = mutedStyle + ';flex:none;min-width:5.2em;text-align:right';
 const valueStyle = 'font-size:15px;font-weight:600;color:#243746';
 
 function value() {
@@ -178,17 +178,19 @@ function layoutBasic(node) {
     });
 }
 
-function hoistActions(node, n) {
-    const acts = document.querySelector('.cbi-page-actions');
+function hoist(node, n) {
     const row = node.querySelector('#cbi-lucky-lucky-_newpassword');
-    if (row && acts) {
-        row.style.display = 'flex';
-        row.style.alignItems = 'center';
-        acts.style.marginLeft = 'auto';
-        acts.style.textAlign = 'right';
-        row.appendChild(acts);
-    } else if (n > 0)
-        setTimeout(() => hoistActions(node, n - 1), 100);
+    if (!row) return;
+    if (!actions) actions = document.querySelector('.cbi-page-actions');
+    if (!actions) {
+        if (n > 0) setTimeout(() => hoist(node, n - 1), 100);
+        return;
+    }
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    actions.style.marginLeft = 'auto';
+    actions.style.textAlign = 'right';
+    row.appendChild(actions);
 }
 
 return view.extend({
@@ -294,18 +296,21 @@ return view.extend({
         o.inputtitle = _('ResetUser');
         o.inputstyle = 'apply';
         o.onclick = async function() {
-            try {
-                const res = await fs.exec('/usr/bin/lucky',
-                    ['-rResetUser', '-cd', uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky']);
-                if (res.code === 0)
-                    alert(_('SUCCESS:') + '\n' + _('Username and password reset successfully to 666'));
-            } catch (err) { }
+            const res = await L.resolveDefault(fs.exec('/usr/bin/lucky',
+                ['-rResetUser', '-cd', uci.get('lucky', 'lucky', 'configdir') || '/etc/lucky']), {});
+            if (res.code === 0)
+                alert(_('SUCCESS:') + '\n' + _('Username and password reset successfully to 666'));
         };
 
-        return m.render().then(function(node) {
-            layoutBasic(node);
-            hoistActions(node, 10);
-            return node;
-        });
+        const renderContents = m.renderContents.bind(m);
+        m.renderContents = function() {
+            return renderContents().then(function(node) {
+                layoutBasic(node);
+                hoist(node, 10);
+                return node;
+            });
+        };
+
+        return m.render();
     }
 });
