@@ -417,6 +417,11 @@ return view.extend({
             const srcDesc = E('span', { 'style': mutedStyle }, '');
             sources.addEventListener('change', function() {
                 updSource = sources.value;
+                updReleases = [];
+                fillTags();
+                updNodes.state.textContent = _('Please check for updates first');
+                updNodes.state.style.color = '';
+                filterHint.textContent = '';
                 renderUpdateSources();
             });
             const infoGrid = E('div', { 'style': listStyle });
