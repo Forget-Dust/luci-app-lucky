@@ -20,7 +20,7 @@ endif
 endif
 
 LUCI_TITLE:=LuCI Support for Lucky
-LUCI_DEPENDS:=+luci-base +lucky +curl
+LUCI_DEPENDS:=+luci-base +lucky
 LUCI_PKGARCH:=all
 
 LUCKY_SUFFIX:=$(if $(filter lucky,$(LUCKY_VARIANT)),,_$(LUCKY_VARIANT))

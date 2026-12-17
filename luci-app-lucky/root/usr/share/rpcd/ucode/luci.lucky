@@ -3,12 +3,6 @@
 
 import { access, popen, readfile, stat } from 'fs';
 
-const DIR = '/tmp/lucky_update';
-const API = 'https://api.github.com/repos/Forget-Dust/luci-app-lucky/releases';
-const MIRROR = 'https://release.66666.host';
-const MIRROR2 = 'https://lucky666.cn/release';
-const GH = 'https://github.com/Forget-Dust/luci-app-lucky/releases/download';
-
 function exec(c) {
 	let p = popen(c, 'r');
 	let o = p ? p.read('all') : '';
@@ -16,16 +10,7 @@ function exec(c) {
 	return trim(o ?? '');
 }
 
-function sys(c) {
-	let p = popen(c, 'r');
-	if (!p) return -1;
-	p.read('all');
-	return p.close();
-}
-
 function read(p) { return readfile(p) ?? ''; }
-function q(s) { return "'" + replace(`${s}`, "'", "'\\''") + "'"; }
-function http(u) { return exec(`curl -fsSL --connect-timeout 10 --max-time 30 ${q(u)}`); }
 
 function fields(line) {
 	let parts = [];
@@ -42,96 +27,6 @@ function procKey(path, key) {
 			return int(fields(line)[1]) || 0;
 	}
 	return 0;
-}
-
-function uciv(k, d) {
-	return exec(`uci -q get lucky.lucky.${k} 2>/dev/null`) || d;
-}
-
-function names(raw) {
-	let r = [], seen = {};
-	let parts = split(raw, './');
-	for (let i = 1; i < length(parts); i++) {
-		let e = index(parts[i], '"');
-		if (e < 0) continue;
-		let n = substr(parts[i], 0, e);
-		if (length(n) && !seen[n]) { seen[n] = 1; push(r, n); }
-	}
-	return r;
-}
-
-function detect() {
-	let info = {};
-	try { info = json(exec('/usr/bin/lucky -info')) || {}; } catch (e) { }
-	let arch = exec('uname -m');
-	if (arch == 'aarch64') arch = 'aarch64_generic';
-	let pm = exec('command -v apk') ? 'apk' : 'ipk';
-	let vn = `${info.VersionName ?? ''}`;
-	let variant = uciv('variant', '') || (index(vn, 'wanji') >= 0
-		? (index(vn, 'docker') >= 0 ? 'wanji_docker' : 'wanji')
-		: (index(vn, 'docker') >= 0 ? 'lucky_docker' : 'lucky'));
-	return { info: info, arch: arch, format: pm, variant: variant };
-}
-
-function ghReleases(d) {
-	let out = [];
-	try {
-		let rels = json(http(API));
-		if (!rels) return out;
-		for (let r in rels) {
-			let files = [];
-			for (let a in r.assets ?? []) {
-				let n = `${a.name ?? ''}`;
-				if (index(n, `_${d.arch}_${d.format}.zip`) >= 0)
-					push(files, { name: n, url: `${GH}/${r.tag_name}/${n}` });
-			}
-			if (length(files)) push(out, { tag: r.tag_name, files: files });
-		}
-	} catch (e) { }
-	return out;
-}
-
-function mirrorReleases(d) {
-	let out = [];
-	let tags = [];
-	let base = MIRROR, root = names(http(base + '/'));
-	if (!length(root)) {
-		base = MIRROR2;
-		root = names(http(base + '/'));
-	}
-	for (let n in root) {
-		if (index(n, 'v') === 0 && index(n, '/') === length(n) - 1 && length(n) > 2)
-			push(tags, n);
-	}
-	sort(tags);
-	for (let i = length(tags) - 1, c = 0; i >= 0 && c < 6; i--, c++) {
-		let tag = substr(tags[i], 0, length(tags[i]) - 1);
-		let dir = `${base}/${tag}/${d.format}/${d.variant}/${d.arch}/`;
-		let files = [];
-		for (let f in names(http(dir))) {
-			if (index(f, `.${d.format}`) < 0) continue;
-			push(files, { name: f, url: `${dir}${f}` });
-		}
-		if (length(files)) push(out, { tag: tag, files: files });
-	}
-	return out;
-}
-
-function installScript(source, url, name) {
-	let head = `d=${DIR}; mkdir -p "$d"; : > "$d/log"; echo downloading > "$d/status"; `
-		+ `log(){ echo "[$(date '+%F %T')] $*" >> "$d/log"; }; `
-		+ `curl -fsSL --connect-timeout 15 --max-time 600 -o "$d/pkg" ${q(url)} >> "$d/log" 2>&1 || `
-		+ `{ echo error > "$d/status"; log 'download failed'; exit 1; }; `
-		+ `echo installing > "$d/status"; log 'installing'; mkdir -p "$d/x"; rm -f "$d/x"/*; `;
-	let tail = source == 'official'
-		? `cp "$d/pkg" "$d/x/${name}" >> "$d/log" 2>&1 || `
-			+ `{ echo error > "$d/status"; log 'copy failed'; exit 1; }; `
-		: `unzip -o -q "$d/pkg" -d "$d/x" >> "$d/log" 2>&1 || `
-			+ `{ echo error > "$d/status"; log 'unzip failed'; exit 1; }; `;
-	tail += `if command -v apk >/dev/null; then apk add --allow-untrusted "$d"/x/*.apk >> "$d/log" 2>&1; `
-		+ `else opkg install "$d"/x/*.ipk >> "$d/log" 2>&1; fi || `
-		+ `{ echo error > "$d/status"; log 'install failed'; exit 1; }; `;
-	return head + tail + `echo done > "$d/status"; log 'done: ${name}';`;
 }
 
 return {
@@ -184,61 +79,6 @@ return {
 					r.sys_uptime_seconds = now > btime ? now - btime : 0;
 				} catch (e) { }
 				return { Stats: r };
-			}
-		},
-		get_InstallInfo: {
-			call: function() {
-				let d = detect(), i = d.info;
-				let lv = exec("opkg status luci-app-lucky 2>/dev/null | sed -n 's/^Version: //p'");
-				if (!length(lv)) lv = exec("apk info -v luci-app-lucky 2>/dev/null | sed 's/^luci-app-lucky-//'");
-				return { Info: {
-					version: i.Version || 'Unknown',
-					tag: i.Version ? `V${i.Version}` : 'Unknown',
-					luci_version: lv || 'Unknown',
-					variant: d.variant,
-					arch: d.arch,
-					format: d.format,
-					binpath: '/usr/bin/lucky',
-					configdir: uciv('configdir', '/etc/lucky')
-				} };
-			}
-		},
-		list_updates: {
-			args: { source: 'String' },
-			call: function(a) {
-				let s = a.source || 'github', d = detect();
-				return { Updates: {
-					arch: d.arch,
-					format: d.format,
-					variant: d.variant,
-					releases: s == 'official' ? mirrorReleases(d) : ghReleases(d)
-				} };
-			}
-		},
-		run_update: {
-			args: { source: 'String', url: 'String', name: 'String' },
-			call: function(a) {
-				let s = a.source || 'github', u = a.url || '', n = a.name || '';
-				if (!length(u) || (s == 'official'
-					? (index(u, MIRROR) !== 0 && index(u, MIRROR2) !== 0) : index(u, GH) !== 0))
-					return { result: 'error' };
-				sys(`mkdir -p ${DIR}; rm -f ${DIR}/status ${DIR}/log`);
-				sys(`setsid sh -c ${q(installScript(s, u, n))} >/dev/null 2>&1 &`);
-				return { result: 'ok' };
-			}
-		},
-		get_update_status: {
-			call: function() {
-				return { Status: {
-					code: trim(read(`${DIR}/status`)) || 'idle',
-					log: read(`${DIR}/log`)
-				} };
-			}
-		},
-		clean_update: {
-			call: function() {
-				sys(`rm -rf ${DIR}`);
-				return { result: 'ok' };
 			}
 		}
 	}
