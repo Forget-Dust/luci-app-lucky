@@ -15,10 +15,9 @@ OpenWrt 的 LuCI 界面插件，用于管理 [Lucky](https://github.com/gdy666/l
 
 ![LuCI 界面](luci-preview.png)
 
-单页整合，无页签、无子菜单，从上到下三个区块：
+单页整合，无页签、无子菜单，从上到下两个区块：
 
-- **服务状态** — 运行中/未运行、版本、PID，右侧「打开WEB界面 / 重启 / 停止」；下方两行行式指标：资源占用（CPU / 内存 / 磁盘使用率）与运行时长（系统运行 / Lucky 运行）。5 秒轮询刷新。
-- **进程守护（Respawn）** — 守护重置阈值、崩溃重启等待、最大重试次数，三个参数直接写 UCI。
+- **服务状态** — 运行中/未运行、版本、类型（二进制自报的 `VersionName`，如 `lucky`、`lucky_docker`、`wanji`、`wanji_docker`）、架构（二进制自报的 `ARCH`）、PID，右侧「打开WEB界面 / 重启 / 停止」；下方两行行式指标：资源占用（CPU / 内存 / 磁盘使用率）与运行时长（系统运行 / Lucky 运行）。5 秒轮询刷新。
 - **基本设置** — 两列排布：启用 / 外网访问、设置访问端口 / 配置目录、安全入口 / 重置用户密码；「保存并应用 / 保存 / 复位」置于重置用户密码行的末尾列。
 
 > 界面图为设计稿渲染，非实机截图。
@@ -26,7 +25,6 @@ OpenWrt 的 LuCI 界面插件，用于管理 [Lucky](https://github.com/gdy666/l
 ### 特性
 
 - **系统级资源统计**：CPU 使用率取 `/proc/stat` 两次采样差值，内存使用率取 `(MemTotal - MemAvailable) / MemTotal`，磁盘使用率取 `df -k /overlay`（回落 `/`）的已用率，三项统一为百分比。CPU 首轮轮询显示 `-`，需两个采样点。
-- **进程守护**：基于 procd 的 `respawn`，默认 `3600 5 5`，参数可从界面调整；服务稳定运行时不可见，仅在进程意外退出后被重新拉起时体现。
 - **v3 门控**：「外网访问」开关仅在核心版本 ≥ 3 时渲染；v2 下该格留空，不会让端口等字段错位。
 - **纯构建期固定二进制**：不含运行时自动更新、定时任务、下载脚本，也不依赖 `curl`。
 
@@ -95,9 +93,6 @@ config lucky 'lucky'
 	option port '16601'
 	option configdir '/etc/lucky'
 	option enabled '1'
-	option respawn_threshold '3600'
-	option respawn_timeout '5'
-	option respawn_retry '5'
 ```
 
 | 项 | 用途 |
@@ -108,26 +103,6 @@ config lucky 'lucky'
 | `safe` | 安全入口路径 |
 | `allowwan` | 后台外网访问开关，仅核心 v3+ 使用 |
 | `delay` | 开机启动延迟（秒，默认 5） |
-| `respawn_*` | procd respawn 三参 |
-
-### 进程守护说明
-
-三个参数即 procd `respawn` 的 `threshold / timeout / retry`：
-
-- **守护重置阈值**（默认 3600 秒）：进程存活超过该时长算一次有效运行，失败计数归零。
-- **崩溃重启等待**（默认 5 秒）：退出后等待多久再拉起。
-- **最大重试次数**（默认 5）：在阈值时间窗内连续失败到该次数，procd 判定 crash 并放弃拉起；`0` = 不限。
-
-改完参数请点「保存并应用」或「重启」，单点是「保存」只提交 UCI，不触发 reload，要等下次服务重启才生效。验证守护是否在拉起：
-
-```sh
-ubus call service list '{"name":"lucky"}'   # 查看实际生效的 respawn 三参与 pid
-kill -9 $(pidof /usr/bin/lucky)
-sleep 6
-pidof /usr/bin/lucky                        # 出现新 PID 即守护生效
-```
-
-注意 `/etc/init.d/lucky stop` 是删除 procd 实例，不会触发 respawn；procd 自动拉起时只重新执行二进制，不会重跑 init 脚本，因此日志里不会出现 `lucky: lucky is start.`。
 
 ## rpcd 接口
 
@@ -135,11 +110,10 @@ pidof /usr/bin/lucky                        # 出现新 PID 即守护生效
 
 | 方法 | 返回 |
 |---|---|
-| `get_Info` | `/usr/bin/lucky -info` 的 JSON 结果（版本等） |
+| `get_Info` | `/usr/bin/lucky -info` 的 JSON 结果（`Version`、`VersionName`、`ARCH` 等） |
 | `get_Stats` | `cpu_total`、`cpu_idle`、`mem_percent`、`disk_percent`、`uptime_seconds`、`sys_uptime_seconds` |
 
 ## 致谢
 
 - Lucky 源码：[gdy666/lucky](https://github.com/gdy666/lucky)
-- OpenWrt 移植参考：[sirpdboy/luci-app-lucky](https://github.com/sirpdboy/luci-app-lucky)（其 README 说明可随意使用源码，但请注明出处）
 - 核心二进制发布站：[release.66666.host](https://release.66666.host/) / [lucky666.cn/release](https://lucky666.cn/release/)

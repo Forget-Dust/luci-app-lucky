@@ -25,8 +25,10 @@ const zh = {
     'SUCCESS:': '执行完成：',
     'ResetUser': '重置用户密码',
     'Reset account and password to initial values': '重置帐号和密码为初始值',
-    'Set an installation access path, eg:sirpdboy': '设置一个安装访问路径，如:sirpdboy',
+    'Set an installation access path, eg:admin': '设置一个安装访问路径，如:admin',
     'Version': '版本',
+    'Type': '类型',
+    'Arch': '架构',
     'Restart': '重启',
     'Stop': '停止',
     'Allow Internet Access': '外网访问',
@@ -36,14 +38,11 @@ const zh = {
     'Disk': '磁盘使用率',
     'Resource Usage': '资源占用',
     'Uptime': '运行时长',
-    'Process Guard (Respawn)': '进程守护（Respawn）',
-    'Respawn threshold (s)': '守护重置阈值 (秒)',
-    'Respawn timeout (s)': '崩溃重启等待 (秒)',
-    'Respawn retry': '最大重试次数',
 };
 const _ = (s) => zh[s] || s;
 
 let luckyVersion = 'Unknown';
+let luckyMeta = '';
 let lastTicks = null;
 let statNodes = null;
 let actions = null;
@@ -68,8 +67,8 @@ function renderStatus(info, webport, safe_url) {
     const icon = isRunning ? '✓' : '✗';
     const statusText = isRunning ? _('RUNNING') : _('NOT RUNNING');
     let html = String.format(
-        '<em><span style="color:%s">%s <strong>%s - %s %s - %s</strong></span></em>',
-        color, icon, 'Lucky', _('Version'), luckyVersion, statusText
+        '<em><span style="color:%s">%s <strong>%s - %s %s%s - %s</strong></span></em>',
+        color, icon, 'Lucky', _('Version'), luckyVersion, luckyMeta, statusText
     );
 
     if (isRunning && info.pid)
@@ -133,13 +132,11 @@ function refreshStatus() {
 }
 
 const lineStyle = '1px solid #eef1f4';
-const rowStyle = 'display:flex;flex-wrap:wrap;border-top:' + lineStyle;
 const statRowStyle = 'display:grid;grid-template-columns:110px repeat(3,1fr);border-top:' + lineStyle + ';border-bottom:' + lineStyle;
 const statCellStyle = 'display:flex;align-items:center;gap:8px;padding:8px 10px;min-width:0';
 const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
-const cellStyle = statCellStyle + ';border-bottom:' + lineStyle + ';flex:1 1 25%;flex-wrap:wrap';
 const mutedStyle = 'font-size:11px;color:#8a97a3';
-const labelStyle = mutedStyle + ';flex:none;min-width:5.2em;text-align:right';
+const labelStyle = mutedStyle + ';flex:none;min-width:5.2em;text-align:justify;text-align-last:justify';
 const valueStyle = 'font-size:15px;font-weight:600;color:#243746';
 
 function value() {
@@ -199,6 +196,8 @@ return view.extend({
             uci.load('lucky'), L.resolveDefault(getLuckyInfo(), {})
         ]);
         luckyVersion = info.Version || 'Unknown';
+        luckyMeta = [info.VersionName && ' - ' + _('Type') + ' ' + info.VersionName,
+                     info.ARCH && ' - ' + _('Arch') + ' ' + info.ARCH].filter(Boolean).join('');
     },
 
     render: function() {
@@ -219,41 +218,16 @@ return view.extend({
         s = m.section(form.TypedSection);
         s.render = function() {
             poll.add(refreshStatus, 5);
-            const v = [value(), value(), value(), value(), value()];
+            statNodes = { cpu: value(), mem: value(), disk: value(), lucky: value(), sys: value() };
             const bar = E('div', { 'class': 'cbi-section' }, [
                 E('h3', {}, _('Service Status')),
                 E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
-                statRow(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')], v.slice(0, 3)),
-                statRow(_('Uptime'), ['系统运行', 'Lucky 运行'], [v[4], v[3]])
+                statRow(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')],
+                    [statNodes.cpu, statNodes.mem, statNodes.disk]),
+                statRow(_('Uptime'), ['系统运行', 'Lucky 运行'], [statNodes.sys, statNodes.lucky])
             ]);
             bar.addEventListener('click', handleAction);
-            statNodes = { cpu: v[0], mem: v[1], disk: v[2], lucky: v[3], sys: v[4] };
             return bar;
-        };
-
-        s = m.section(form.TypedSection);
-        s.title = _('Process Guard (Respawn)');
-        s.render = function() {
-            const c = E('div', { 'class': 'cbi-section' }, [E('h3', {}, this.title)]);
-            const grid = E('div', { 'style': rowStyle });
-            [['respawn_threshold', _('Respawn threshold (s)'), '3600'],
-             ['respawn_timeout', _('Respawn timeout (s)'), '5'],
-             ['respawn_retry', _('Respawn retry'), '5']].forEach(function(x) {
-                const inp = E('input', { 'type': 'text', 'style': 'width:110px;padding:5px 8px;border:1px solid #cdd6de;border-radius:3px;font-size:12px' });
-                inp.value = uci.get('lucky', 'lucky', x[0]) || x[2];
-                inp.addEventListener('change', function() {
-                    uci.set('lucky', 'lucky', x[0], inp.value);
-                });
-                grid.appendChild(E('div', { 'style': cellStyle }, [
-                    E('span', { 'style': labelStyle }, x[1]),
-                    inp,
-                    E('span', { 'style': mutedStyle },
-                        x[0] === 'respawn_threshold' ? '进程存活超过该秒数后重试计数归零' :
-                        x[0] === 'respawn_timeout' ? '意外退出后等待该秒数再拉起' : '连续失败达到该次数后放弃拉起（0 = 不限）')
-                ]));
-            });
-            c.appendChild(grid);
-            return c;
         };
 
         s = m.section(form.NamedSection, 'lucky', 'lucky');
@@ -283,7 +257,7 @@ return view.extend({
             return true;
         };
 
-        o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:sirpdboy'));
+        o = s.option(form.Value, 'safe', _('Safe entrance'), _('Set an installation access path, eg:admin'));
 
         if (parseInt(luckyVersion, 10) >= 3) {
             o = s.option(form.Flag, 'allowwan', _('Allow Internet Access'),
