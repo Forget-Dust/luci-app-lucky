@@ -77,7 +77,7 @@ function renderStatus(info, webport, safe_url) {
     let buttons = '';
     if (isRunning) {
         let url = String.format('http://%s:%s/', window.location.hostname, webport);
-        if (safe_url && safe_url.trim() !== '')
+        if (safe_url.trim() !== '')
             url += safe_url.trim().replace(/^\/+|\/+$/g, '') + '/';
         buttons += String.format(
             '<input class="cbi-button cbi-button-reload" type="button" value="%s" onclick="window.open(\'%s\')">',
@@ -102,7 +102,7 @@ function renderStatus(info, webport, safe_url) {
 function renderStats(st) {
     if (!statNodes) return;
     let cpu = '-';
-    if (st && st.cpu_total > 0) {
+    if (st.cpu_total > 0) {
         if (lastTicks && st.cpu_total > lastTicks.total) {
             let dt = st.cpu_total - lastTicks.total;
             cpu = ((dt - (st.cpu_idle - lastTicks.idle)) / dt * 100).toFixed(1) + '%';
@@ -110,10 +110,10 @@ function renderStats(st) {
         lastTicks = { total: st.cpu_total, idle: st.cpu_idle };
     }
     statNodes.cpu.textContent = cpu;
-    statNodes.mem.textContent = st && st.mem_percent ? st.mem_percent + '%' : '-';
-    statNodes.disk.textContent = st && st.disk_percent ? st.disk_percent + '%' : '-';
-    statNodes.lucky.textContent = st ? fmtUptime(st.uptime_seconds) : '-';
-    statNodes.sys.textContent = st ? fmtUptime(st.sys_uptime_seconds) : '-';
+    statNodes.mem.textContent = st.mem_percent ? st.mem_percent + '%' : '-';
+    statNodes.disk.textContent = st.disk_percent ? st.disk_percent + '%' : '-';
+    statNodes.lucky.textContent = fmtUptime(st.uptime_seconds);
+    statNodes.sys.textContent = fmtUptime(st.sys_uptime_seconds);
 }
 
 function refreshStatus() {
@@ -165,9 +165,9 @@ function layoutBasic(node) {
             label.style.width = 'auto';
             label.style.minWidth = '110px';
         }
-        const field = el.querySelector('.cbi-value-field');
         const desc = el.querySelector('.cbi-value-description');
-        if (field && desc) {
+        if (desc) {
+            const field = desc.parentNode;
             field.style.display = 'flex';
             field.style.alignItems = 'center';
             field.style.flexWrap = 'wrap';
