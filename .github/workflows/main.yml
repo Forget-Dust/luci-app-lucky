@@ -22,6 +22,15 @@ on:
           - x86_64
           - aarch64_generic
           - All
+      content:
+        description: 'Build content: all (both), luci-app-lucky, or lucky'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - luci-app-lucky
+          - lucky
       format:
         description: 'Package format: ipk, apk, or all (both)'
         required: true
@@ -48,6 +57,7 @@ jobs:
       versions: ${{ steps.parse.outputs.versions }}
       variants: ${{ steps.parse.outputs.variants }}
       archs: ${{ steps.parse.outputs.archs }}
+      packs: ${{ steps.parse.outputs.packs }}
       sdks: ${{ steps.parse.outputs.sdks }}
     steps:
       - name: Parse inputs
@@ -56,6 +66,7 @@ jobs:
           RAW_VERSIONS: ${{ inputs.version }}
           RAW_VARIANTS: ${{ inputs.variant }}
           RAW_ARCHS: ${{ inputs.arch }}
+          RAW_CONTENT: ${{ inputs.content }}
           RAW_FORMAT: ${{ inputs.format }}
         run: |
           python3 - <<'PY'
@@ -78,16 +89,20 @@ jobs:
           targets = TARGETS[:] if target.lower() == 'all' else [target]
           if any(x not in TARGETS for x in targets):
               raise SystemExit(f'invalid arch: {target}, choose from {TARGETS} or All')
+          content = os.environ['RAW_CONTENT'].strip().lower()
+          if content not in ('all', 'luci-app-lucky', 'lucky'):
+              raise SystemExit(f'invalid content: {content}, choose from all, luci-app-lucky, lucky')
+          packs = 'luci-app-lucky lucky' if content == 'all' else content
           fmt = os.environ['RAW_FORMAT'].strip().lower()
           formats = FORMATS[:] if fmt == 'all' else [fmt]
           if any(x not in FORMATS for x in formats):
               raise SystemExit(f'invalid format: {fmt}, choose from {FORMATS} or all')
           sdks = [SDK_FOR_FORMAT[x] for x in formats]
           out = {'versions': versions, 'variants': variants, 'archs': targets,
-                 'sdks': sdks}
+                 'packs': packs, 'sdks': sdks}
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               for k, v in out.items():
-                  f.write(f'{k}={json.dumps(v)}\n')
+                  f.write(f'{k}={v if isinstance(v, str) else json.dumps(v)}\n')
           PY
 
   build:
@@ -122,21 +137,30 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
           FEEDNAME: packages_ci
-          PACKAGES: luci-app-lucky
+          PACKAGES: ${{ needs.setup.outputs.packs }}
           NO_REFRESH_CHECK: true
 
       - name: Prepare artifacts
+        env:
+          PACKAGES: ${{ needs.setup.outputs.packs }}
         run: |
           pkgver=$(sed -n 's/^PKG_VERSION:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pkgrel=$(sed -n 's/^PKG_RELEASE:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pv="${pkgver}-r${pkgrel}"
           vcore="V${{ matrix.version }}"
           core="${vcore}_${{ matrix.arch }}"
-          echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}" >> "$GITHUB_ENV"
+          seg=''
+          [ "$PACKAGES" = 'luci-app-lucky lucky' ] || seg="_$PACKAGES"
+          echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}${seg}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
           ext=ipk
           [ '${{ matrix.sdk }}' = 'openwrt-24.10' ] || ext=apk
           echo "EXT=$ext" >> "$GITHUB_ENV"
+          if [ "$PACKAGES" = 'lucky' ]; then
+            rm -f "$d"/luci-app-lucky[_-]*."$ext"
+          elif [ "$PACKAGES" = 'luci-app-lucky' ]; then
+            rm -f "$d"/lucky[_-]*."$ext"
+          fi
           for f in "$d"/luci-app-lucky[_-]*."$ext"; do
             [ -e "$f" ] || continue
             [ "$f" = "$d/luci-app-lucky_${pv}.${ext}" ] || mv "$f" "$d/luci-app-lucky_${pv}.${ext}"

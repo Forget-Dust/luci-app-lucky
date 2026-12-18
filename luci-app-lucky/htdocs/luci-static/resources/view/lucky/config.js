@@ -175,6 +175,7 @@ function layoutBasic(node) {
         if (label) {
             label.style.width = 'auto';
             label.style.minWidth = '110px';
+            label.style.textAlign = 'left';
         }
         const slot = slots.find(x => el.id === 'cbi-lucky-lucky-' + x[0]);
         if (slot) {
