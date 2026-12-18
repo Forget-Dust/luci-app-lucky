@@ -9,10 +9,6 @@ uci -q batch <<-EOF >/dev/null
 EOF
 }
 
-[ -L /etc/lucky ] && [ ! -d /etc/lucky ] && rm -f /etc/lucky
-mkdir -p /etc/lucky || exit 1
-[ -L /etc/lucky.daji ] || [ -e /etc/lucky.daji ] || ln -s /etc/lucky /etc/lucky.daji || exit 1
-
 rm -rf /tmp/luci-*
 
 /etc/init.d/lucky enable

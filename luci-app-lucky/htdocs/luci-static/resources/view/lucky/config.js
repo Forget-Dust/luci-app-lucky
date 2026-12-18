@@ -58,7 +58,11 @@ const getStats = rpc.declare({ object: 'luci.lucky', method: 'get_Stats', expect
 function fmtUptime(s) {
     if (!s) return '-';
     const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-    return (d ? d + '天 ' : '') + (h ? h + '小时 ' : '') + (d || h ? '' : m + '分钟');
+    const p = [];
+    if (d) p.push(d + 'd');
+    if (h) p.push(h + 'h');
+    if (!d && !h) p.push(m + 'm');
+    return p.join(' ');
 }
 
 function renderStatus(info, webport, safe_url) {
@@ -131,20 +135,21 @@ function refreshStatus() {
     });
 }
 
+const secPad = '24px';
+const rowPad = '8px';
+const rowH = '46px';
 const lineStyle = '1px solid #eef1f4';
-const statRowStyle = 'display:grid;grid-template-columns:110px repeat(3,1fr);border-top:' + lineStyle + ';border-bottom:' + lineStyle;
-const statCellStyle = 'display:flex;align-items:center;gap:8px;padding:8px 10px;min-width:0';
+const statRowStyle = 'display:grid;grid-template-columns:110px repeat(3,1fr);box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
+const statCellStyle = 'display:flex;align-items:center;gap:' + rowPad + ';padding:' + rowPad + ';min-width:0';
 const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
-const mutedStyle = 'font-size:11px;color:#8a97a3';
-const labelStyle = mutedStyle + ';flex:none;min-width:5.2em;text-align:justify;text-align-last:justify';
-const valueStyle = 'font-size:15px;font-weight:600;color:#243746';
+const labelStyle = 'font-size:11px;color:#8a97a3;flex:none;min-width:5.2em;text-align:justify;text-align-last:justify';
 
 function value() {
-    return E('div', { 'style': valueStyle }, '-');
+    return E('div', { 'style': 'font-size:15px;font-weight:600;color:#243746' }, '-');
 }
 
-function statRow(group, labels, vals) {
-    return E('div', { 'style': statRowStyle },
+function statRow(group, labels, vals, top) {
+    return E('div', { 'style': statRowStyle + (top ? ';border-top:' + lineStyle : '') },
         [E('div', { 'style': groupCellStyle }, group)].concat(
             labels.map((l, i) => E('div', { 'style': statCellStyle },
                 [E('span', { 'style': labelStyle }, l), vals[i]]))));
@@ -155,11 +160,14 @@ function layoutBasic(node) {
     if (!box) return;
     box.style.display = 'grid';
     box.style.gridTemplateColumns = '1fr 1fr';
-    box.style.gap = '0 24px';
+    box.style.gap = '0 ' + secPad;
+    box.style.padding = secPad;
     for (const el of box.children) {
         el.style.minWidth = '0';
         el.style.margin = '0';
-        el.style.padding = '6px 0';
+        el.style.padding = rowPad;
+        el.style.boxSizing = 'border-box';
+        el.style.minHeight = rowH;
         const label = el.querySelector('.cbi-value-title');
         if (label) {
             label.style.width = 'auto';
@@ -199,6 +207,7 @@ function hoist(node, n) {
     row.style.display = 'flex';
     row.style.alignItems = 'center';
     actions.style.marginLeft = 'auto';
+    actions.style.marginRight = '-' + rowPad;
     actions.style.textAlign = 'right';
     row.appendChild(actions);
 }
@@ -233,11 +242,11 @@ return view.extend({
         s.render = function() {
             poll.add(refreshStatus, 5);
             statNodes = { cpu: value(), mem: value(), disk: value(), lucky: value(), sys: value() };
-            const bar = E('div', { 'class': 'cbi-section' }, [
+            const bar = E('div', { 'class': 'cbi-section', 'style': 'padding:' + secPad }, [
                 E('h3', {}, _('Service Status')),
                 E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
                 statRow(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')],
-                    [statNodes.cpu, statNodes.mem, statNodes.disk]),
+                    [statNodes.cpu, statNodes.mem, statNodes.disk], true),
                 statRow(_('Uptime'), ['系统运行', 'Lucky 运行'], [statNodes.sys, statNodes.lucky])
             ]);
             bar.addEventListener('click', handleAction);

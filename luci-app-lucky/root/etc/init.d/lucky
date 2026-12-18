@@ -7,21 +7,6 @@ CONF=lucky
 PROG=/usr/bin/lucky
 CONFDIR=/etc/lucky
 
-check_confdir_link() {
-	local src=$CONFDIR dst=/etc/lucky.daji
-
-	[ -L "$src" ] && [ ! -d "$src" ] && rm -f "$src"
-	[ -e "$src" ] || mkdir -p "$src" || return 1
-	[ -d "$src" ] || { echo "$src is not a directory" >&2; return 1; }
-
-	[ -d "$dst" ] && return 0
-	[ -L "$dst" ] && rm -f "$dst"
-	[ -e "$dst" ] && { echo "$dst exists but is not a directory" >&2; return 1; }
-
-	ln -s "$src" "$dst" || return 1
-	[ -d "$dst" ] || { echo "failed to link $dst -> $src" >&2; return 1; }
-}
-
 LOG(){
 	echo "$1"
 	logger -t lucky -p warn "$1"
@@ -62,7 +47,6 @@ start_service() {
 	wan=$(uci -q get $CONF.$CONF.allowwan ) || wan=""
 	case "x$wan" in x1) wan="true" ;; x0) wan="false" ;; *) wan="" ;; esac
 
-	check_confdir_link || return 1
 	[ "x$enabled" = "x1" ] || return 1
 	read uptime < /proc/uptime
 	[ "${uptime%%.*}" -lt 120 ] && sleep $delay
@@ -71,9 +55,10 @@ start_service() {
 
 	[ "$use_v3" = 1 ] && apply_v3 "$port" "$safeurl" "$wan"
 	pgrep -f "$PROG" | xargs kill -9 >/dev/null 2>&1
-	[ "$use_v3" = 0 ] && sync_offline "$port" "$safeurl"
-
-	verify_conf "$safeurl"
+	if [ "$use_v3" = 0 ]; then
+		sync_offline "$port" "$safeurl"
+		verify_conf "$safeurl"
+	fi
 
 	procd_open_instance
 	procd_set_param command $PROG
