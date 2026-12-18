@@ -84,7 +84,7 @@ apk add --allow-untrusted ./*.apk
 
 `luci-app-lucky` 依赖 `lucky`，而核心包不在官方仓库中；只装界面包 apk 会报 `lucky (no such package)`，opkg 同理。`--allow-untrusted` 是本地文件安装无签名/无信任链时必需的。
 
-装完在「服务 → Lucky」打开界面。核心包 uci-defaults 重建 ucitrack 条目、清理 LuCI 缓存并 `enable` + `start`，界面包 uci-defaults 再触发一次 `restart`，两者都不创建 `/etc/lucky` 目录。
+装完在「服务 → Lucky」打开界面。核心包 uci-defaults 只做 `enable` 与 `start`，界面包 uci-defaults 再触发一次 `restart`，两者都不创建 `/etc/lucky` 目录。
 
 **配置以 UCI 为准，启动时重写进 Lucky**：`-cd` 指向的目录不存在会由二进制自行创建；`lucky_base.lkcf` 不存在时 `-setconf` 初始化默认基础配置（默认账号 `666` / `666`），存在时同样按 `/etc/config/lucky` 的 `port` / `safe` 覆盖写入，`-baseConfInfo` 随后校验。因此核心已装、配置已建时再单独装界面包，安装触发的 `restart` 会把界面设定同步进 Lucky 配置；之后在界面改设置并「保存并应用」走同一条路径。`/etc/lucky/*` 已在核心包 `conffiles` 中声明，升级安装不会删除已有配置。
 
