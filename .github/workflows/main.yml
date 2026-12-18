@@ -57,7 +57,7 @@ jobs:
       versions: ${{ steps.parse.outputs.versions }}
       variants: ${{ steps.parse.outputs.variants }}
       archs: ${{ steps.parse.outputs.archs }}
-      packs: ${{ steps.parse.outputs.packs }}
+      content: ${{ steps.parse.outputs.content }}
       sdks: ${{ steps.parse.outputs.sdks }}
     steps:
       - name: Parse inputs
@@ -92,14 +92,13 @@ jobs:
           content = os.environ['RAW_CONTENT'].strip().lower()
           if content not in ('all', 'luci-app-lucky', 'lucky'):
               raise SystemExit(f'invalid content: {content}, choose from all, luci-app-lucky, lucky')
-          packs = 'luci-app-lucky lucky' if content == 'all' else content
           fmt = os.environ['RAW_FORMAT'].strip().lower()
           formats = FORMATS[:] if fmt == 'all' else [fmt]
           if any(x not in FORMATS for x in formats):
               raise SystemExit(f'invalid format: {fmt}, choose from {FORMATS} or all')
           sdks = [SDK_FOR_FORMAT[x] for x in formats]
           out = {'versions': versions, 'variants': variants, 'archs': targets,
-                 'packs': packs, 'sdks': sdks}
+                 'content': content, 'sdks': sdks}
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               for k, v in out.items():
                   f.write(f'{k}={v if isinstance(v, str) else json.dumps(v)}\n')
@@ -137,12 +136,12 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
           FEEDNAME: packages_ci
-          PACKAGES: ${{ needs.setup.outputs.packs }}
+          PACKAGES: luci-app-lucky
           NO_REFRESH_CHECK: true
 
       - name: Prepare artifacts
         env:
-          PACKAGES: ${{ needs.setup.outputs.packs }}
+          CONTENT: ${{ needs.setup.outputs.content }}
         run: |
           pkgver=$(sed -n 's/^PKG_VERSION:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pkgrel=$(sed -n 's/^PKG_RELEASE:=//p' luci-app-lucky/Makefile | tr -d ' \r')
@@ -150,15 +149,15 @@ jobs:
           vcore="V${{ matrix.version }}"
           core="${vcore}_${{ matrix.arch }}"
           seg=''
-          [ "$PACKAGES" = 'luci-app-lucky lucky' ] || seg="_$PACKAGES"
+          [ "$CONTENT" = 'all' ] || seg="_$CONTENT"
           echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}${seg}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
           ext=ipk
           [ '${{ matrix.sdk }}' = 'openwrt-24.10' ] || ext=apk
           echo "EXT=$ext" >> "$GITHUB_ENV"
-          if [ "$PACKAGES" = 'lucky' ]; then
+          if [ "$CONTENT" = 'lucky' ]; then
             rm -f "$d"/luci-app-lucky[_-]*."$ext"
-          elif [ "$PACKAGES" = 'luci-app-lucky' ]; then
+          elif [ "$CONTENT" = 'luci-app-lucky' ]; then
             rm -f "$d"/lucky[_-]*."$ext"
           fi
           for f in "$d"/luci-app-lucky[_-]*."$ext"; do

@@ -61,7 +61,7 @@ function fmtUptime(s) {
     const p = [];
     if (d) p.push(d + 'd');
     if (h) p.push(h + 'h');
-    if (!d && !h) p.push(m + 'm');
+    if (!p.length) p.push(m + 'm');
     return p.join(' ');
 }
 
@@ -80,9 +80,10 @@ function renderStatus(info, webport, safe_url) {
 
     let buttons = '';
     if (isRunning) {
+        const safe = safe_url.trim();
         let url = String.format('http://%s:%s/', window.location.hostname, webport);
-        if (safe_url.trim() !== '')
-            url += safe_url.trim().replace(/^\/+|\/+$/g, '') + '/';
+        if (safe !== '')
+            url += safe.replace(/^\/+|\/+$/g, '') + '/';
         buttons += String.format(
             '<input class="cbi-button cbi-button-reload" type="button" value="%s" onclick="window.open(\'%s\')">',
             _('Open Web Interface'), url
@@ -108,7 +109,7 @@ function renderStats(st) {
     let cpu = '-';
     if (st.cpu_total > 0) {
         if (lastTicks && st.cpu_total > lastTicks.total) {
-            let dt = st.cpu_total - lastTicks.total;
+            const dt = st.cpu_total - lastTicks.total;
             cpu = ((dt - (st.cpu_idle - lastTicks.idle)) / dt * 100).toFixed(1) + '%';
         }
         lastTicks = { total: st.cpu_total, idle: st.cpu_idle };
@@ -123,13 +124,13 @@ function renderStats(st) {
 function refreshStatus() {
     return Promise.all([
         checkProcess(), L.resolveDefault(getStats(), {})
-    ]).then(function(res) {
+    ]).then(function([info, st]) {
         const el = document.getElementById('service_status');
         if (el)
-            el.innerHTML = renderStatus(res[0],
+            el.innerHTML = renderStatus(info,
                 uci.get('lucky', 'lucky', 'port') || '16601',
                 uci.get('lucky', 'lucky', 'safe') || '');
-        renderStats(res[1]);
+        renderStats(st);
     }).catch(function(err) {
         console.error('Poll error:', err);
     });
@@ -152,9 +153,9 @@ function value() {
 
 function statRow(group, labels, vals, top) {
     return E('div', { 'style': statRowStyle + (top ? ';border-top:' + lineStyle : '') },
-        [E('div', { 'style': groupCellStyle }, group)].concat(
-            labels.map((l, i) => E('div', { 'style': statCellStyle },
-                [E('span', { 'style': labelStyle + ';text-align:' + (i ? 'right' : 'left') }, l), vals[i]]))));
+        [E('div', { 'style': groupCellStyle }, group),
+            ...labels.map((l, i) => E('div', { 'style': statCellStyle },
+                [E('span', { 'style': labelStyle + ';text-align:' + (i ? 'right' : 'left') }, l), vals[i]]))]);
 }
 
 function layoutBasic(node) {
@@ -200,17 +201,17 @@ function layoutBasic(node) {
             field.style.alignItems = 'center';
             field.style.flexWrap = 'wrap';
             field.style.gap = rowPad;
+            const desc = field.querySelector('.cbi-value-description');
+            if (desc) {
+                desc.style.margin = '0';
+                desc.style.flex = '1 1 auto';
+                desc.style.minWidth = '0';
+            }
         }
         const slot = slots.find(x => el.id === 'cbi-lucky-lucky-' + x[0]);
         if (slot) {
             el.style.gridRow = slot[1];
             el.style.gridColumn = slot[2];
-        }
-        const desc = el.querySelector('.cbi-value-description');
-        if (desc) {
-            desc.style.margin = '0';
-            desc.style.flex = '1 1 auto';
-            desc.style.minWidth = '0';
         }
     }
 }
@@ -241,7 +242,7 @@ return view.extend({
     },
 
     render: function() {
-        let m, s, o;
+        let s, o;
         const handleAction = function(ev) {
             const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
             if (action !== 'restart' && action !== 'stop')
@@ -252,7 +253,7 @@ return view.extend({
                 .then(refreshStatus);
         };
 
-        m = new form.Map('lucky', 'Lucky',
+        const m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
         s = m.section(form.TypedSection);
