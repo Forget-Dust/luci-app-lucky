@@ -167,17 +167,16 @@ function layoutBasic(node) {
                    ['port', 2, 1], ['configdir', 2, 2],
                    ['safe', 3, 1], ['_newpassword', 3, 2]];
     for (const el of box.children) {
+        el.style.display = 'grid';
+        el.style.gridTemplateColumns = '91px minmax(0,1fr)';
+        el.style.alignItems = 'center';
         el.style.minWidth = '0';
         el.style.margin = '0';
         el.style.padding = rowPad;
         el.style.columnGap = rowPad;
         el.style.boxSizing = 'border-box';
         el.style.minHeight = rowH;
-        const label = el.querySelector('.cbi-value-title');
-        if (label) {
-            label.style.width = 'auto';
-            label.style.minWidth = '91px';
-        }
+        el.querySelector('.cbi-value-title').style.whiteSpace = 'nowrap';
         const slot = slots.find(x => el.id === 'cbi-lucky-lucky-' + x[0]);
         if (slot) {
             el.style.gridRow = slot[1];
@@ -205,12 +204,10 @@ function hoist(node, n) {
         if (n > 0) setTimeout(() => hoist(node, n - 1), 100);
         return;
     }
-    row.style.display = 'flex';
-    row.style.alignItems = 'center';
     actions.style.marginLeft = 'auto';
     actions.style.marginRight = '-' + rowPad;
     actions.style.textAlign = 'right';
-    row.appendChild(actions);
+    row.querySelector('.cbi-value-field').appendChild(actions);
 }
 
 return view.extend({
