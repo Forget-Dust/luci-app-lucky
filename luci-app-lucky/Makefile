@@ -7,28 +7,15 @@ PKG_RELEASE:=15
 LUCKY_VERSION?=2.27.2
 LUCKY_VARIANT?=lucky_docker
 
-ifeq ($(origin LUCKY_ARCH),undefined)
-ifeq ($(ARCH),aarch64)
-	LUCKY_ARCH:=arm64
-endif
-ifeq ($(ARCH),i386)
-	LUCKY_ARCH:=i386
-endif
-ifeq ($(ARCH),x86_64)
-	LUCKY_ARCH:=x86_64
-endif
-endif
-
 LUCI_TITLE:=LuCI Support for Lucky
 LUCI_DEPENDS:=+luci-base +lucky
 LUCI_PKGARCH:=all
 
 LUCKY_SUFFIX:=$(if $(filter lucky,$(LUCKY_VARIANT)),,_$(LUCKY_VARIANT))
-LUCKY_TARBALL:=lucky_$(LUCKY_VERSION)_Linux_$(LUCKY_ARCH)$(LUCKY_SUFFIX).tar.gz
+LUCKY_TARBALL:=lucky_$(LUCKY_VERSION)_Linux_$(patsubst aarch64,arm64,$(ARCH))$(LUCKY_SUFFIX).tar.gz
 LUCKY_URL:=https://release.66666.host/v$(LUCKY_VERSION)/$(LUCKY_VERSION)_$(LUCKY_VARIANT)/$(LUCKY_TARBALL)
 
 define Build/Prepare/luci-app-lucky
-	case '$(LUCKY_ARCH)' in ''|*[!A-Za-z0-9_.-]*) echo "Invalid LUCKY_ARCH='$(LUCKY_ARCH)'" >&2; exit 1 ;; esac
 	mkdir -p $(PKG_BUILD_DIR)/usr/bin
 	[ -f $(PKG_BUILD_DIR)/$(LUCKY_TARBALL) ] || wget \
 		$(LUCKY_URL) -O $(PKG_BUILD_DIR)/$(LUCKY_TARBALL)

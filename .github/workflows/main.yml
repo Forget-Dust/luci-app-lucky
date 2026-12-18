@@ -22,11 +22,6 @@ on:
           - x86_64
           - aarch64_generic
           - All
-      lucky_arch:
-        description: 'Core binary arch (default x86_64); "All" = x86_64,i386,arm64,armv7; or enter freely (e.g. riscv64,arm64)'
-        required: true
-        default: 'x86_64'
-        type: string
       format:
         description: 'Package format: ipk, apk, or all (both)'
         required: true
@@ -53,8 +48,6 @@ jobs:
       versions: ${{ steps.parse.outputs.versions }}
       variants: ${{ steps.parse.outputs.variants }}
       archs: ${{ steps.parse.outputs.archs }}
-      lucky_archs: ${{ steps.parse.outputs.lucky_archs }}
-      lucky_multi: ${{ steps.parse.outputs.lucky_multi }}
       sdks: ${{ steps.parse.outputs.sdks }}
     steps:
       - name: Parse inputs
@@ -63,7 +56,6 @@ jobs:
           RAW_VERSIONS: ${{ inputs.version }}
           RAW_VARIANTS: ${{ inputs.variant }}
           RAW_ARCHS: ${{ inputs.arch }}
-          RAW_LUCKY_ARCHS: ${{ inputs.lucky_arch }}
           RAW_FORMAT: ${{ inputs.format }}
         run: |
           python3 - <<'PY'
@@ -72,8 +64,6 @@ jobs:
           TARGETS = ['x86_64', 'aarch64_generic']
           FORMATS = ['ipk', 'apk']
           SDK_FOR_FORMAT = {'ipk': 'openwrt-24.10', 'apk': 'SNAPSHOT'}
-          ALL_ARCHS = ['x86_64', 'i386', 'arm64', 'armv7']
-          ALIASES = {'x86': 'x86_64', 'amd64': 'x86_64', '386': 'i386'}
 
           def parse(raw, label):
               items = [x.strip() for x in re.split(r'[,;，；]', raw) if x.strip()]
@@ -88,17 +78,12 @@ jobs:
           targets = TARGETS[:] if target.lower() == 'all' else [target]
           if any(x not in TARGETS for x in targets):
               raise SystemExit(f'invalid arch: {target}, choose from {TARGETS} or All')
-          lucky = parse(os.environ['RAW_LUCKY_ARCHS'], 'lucky_arch')
-          lucky = [x for y in lucky for x in (ALL_ARCHS if y.lower() == 'all' else [y])]
-          lucky = [ALIASES.get(x.lower(), x) for x in lucky]
-          lucky = list(dict.fromkeys(lucky))
           fmt = os.environ['RAW_FORMAT'].strip().lower()
           formats = FORMATS[:] if fmt == 'all' else [fmt]
           if any(x not in FORMATS for x in formats):
               raise SystemExit(f'invalid format: {fmt}, choose from {FORMATS} or all')
           sdks = [SDK_FOR_FORMAT[x] for x in formats]
           out = {'versions': versions, 'variants': variants, 'archs': targets,
-                 'lucky_archs': lucky, 'lucky_multi': len(lucky) > 1,
                  'sdks': sdks}
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               for k, v in out.items():
@@ -106,7 +91,7 @@ jobs:
           PY
 
   build:
-    name: Build V${{ matrix.version }}-${{ matrix.variant }}-${{ matrix.arch }}-${{ matrix.lucky_arch }}-${{ matrix.sdk }}
+    name: Build V${{ matrix.version }}-${{ matrix.variant }}-${{ matrix.arch }}-${{ matrix.sdk }}
     needs: setup
     runs-on: ubuntu-latest
     strategy:
@@ -114,7 +99,6 @@ jobs:
       matrix:
         version: ${{ fromJSON(needs.setup.outputs.versions) }}
         variant: ${{ fromJSON(needs.setup.outputs.variants) }}
-        lucky_arch: ${{ fromJSON(needs.setup.outputs.lucky_archs) }}
         arch: ${{ fromJSON(needs.setup.outputs.archs) }}
         sdk: ${{ fromJSON(needs.setup.outputs.sdks) }}
 
@@ -126,13 +110,11 @@ jobs:
         env:
           CORE_VERSION: ${{ matrix.version }}
           CORE_VARIANT: ${{ matrix.variant }}
-          CORE_ARCH: ${{ matrix.lucky_arch }}
         run: |
           f=luci-app-lucky/Makefile
           sed -i \
             -e "s|^LUCKY_VERSION?=.*|LUCKY_VERSION:=$CORE_VERSION|" \
             -e "s|^LUCKY_VARIANT?=.*|LUCKY_VARIANT:=$CORE_VARIANT|" \
-            -e "/^LUCKY_VARIANT:=/a LUCKY_ARCH:=$CORE_ARCH" \
             "$f"
           grep -n '^LUCKY_' "$f"
       - name: Build packages
@@ -149,12 +131,8 @@ jobs:
           pkgrel=$(sed -n 's/^PKG_RELEASE:=//p' luci-app-lucky/Makefile | tr -d ' \r')
           pv="${pkgver}-r${pkgrel}"
           vcore="V${{ matrix.version }}"
-          seg=''
-          if [ '${{ needs.setup.outputs.lucky_multi }}' = 'true' ]; then
-            seg="_${{ matrix.lucky_arch }}"
-          fi
-          core="${vcore}_${{ matrix.arch }}${seg}"
-          echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}${seg}" >> "$GITHUB_ENV"
+          core="${vcore}_${{ matrix.arch }}"
+          echo "ARTIFACT=${vcore}_${{ matrix.variant }}_${{ matrix.arch }}" >> "$GITHUB_ENV"
           d="bin/packages/${{ matrix.arch }}/packages_ci"
           ext=ipk
           [ '${{ matrix.sdk }}' = 'openwrt-24.10' ] || ext=apk

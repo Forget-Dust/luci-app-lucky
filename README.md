@@ -57,11 +57,10 @@ luci-app-lucky/
 | `variant` | 核心变体，逗号/分号分隔 | `lucky_docker` |
 | `version` | 核心版本，逗号/分号分隔 | `2.27.2` |
 | `arch` | SDK target：`x86_64` / `aarch64_generic` / `All` | `All` |
-| `lucky_arch` | 核心二进制架构；`All` = `x86_64,i386,arm64,armv7` | `x86_64` |
 | `format` | 包格式：`ipk` / `apk` / `all` | `all` |
 | `publish` | 是否发布到 GitHub Release | `true` |
 
-格式与 SDK 对应：`ipk` → `openwrt-24.10`，`apk` → `SNAPSHOT`。Makefile 在构建期从官方发布站下载对应版本的 `tar.gz`，解出二进制打进核心包。
+格式与 SDK 对应：`ipk` → `openwrt-24.10`，`apk` → `SNAPSHOT`。Makefile 在构建期从官方发布站下载对应版本的 `tar.gz`，解出二进制打进核心包；二进制架构由 SDK 的 `$(ARCH)` 自动推导（`aarch64` → `arm64`，其余原样），无需单独指定。
 
 发布资产为按组合命名的 zip，例如 `V3.8.1_lucky_docker_x86_64_ipk.zip`，内部平铺两个包：
 
