@@ -64,10 +64,9 @@ return {
 					let mt = procKey('/proc/meminfo', 'MemTotal:');
 					let ma = procKey('/proc/meminfo', 'MemAvailable:') || procKey('/proc/meminfo', 'MemFree:');
 					r.mem_percent = mt > 0 ? int((mt - ma) * 10000 / mt + 0.5) / 100 : 0;
-					let dl = split(trim(exec('df -k /overlay 2>/dev/null || df -k /')), '\n');
-					let d = fields(dl[length(dl) - 1] ?? '');
-					let dt = int(d[1]) || 0;
-					r.disk_percent = dt > 0 ? int((int(d[2]) || 0) * 10000 / dt + 0.5) / 100 : 0;
+					for (let x in fields(exec('df -k /overlay 2>/dev/null || df -k /')))
+						if (index(x, '%') == length(x) - 1)
+							r.disk_percent = int(substr(x, 0, length(x) - 1)) || 0;
 					let btime = 0;
 					for (let line in ps) {
 						if (index(line, 'btime') === 0) {
