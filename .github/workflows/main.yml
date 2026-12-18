@@ -118,8 +118,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Set build variables
         env:
           CORE_VERSION: ${{ matrix.version }}
@@ -131,15 +129,12 @@ jobs:
             -e "s|^LUCKY_VARIANT?=.*|LUCKY_VARIANT:=$CORE_VARIANT|" \
             "$f"
           grep -n '^LUCKY_' "$f"
-          echo "::notice::workflow commit ${{ github.sha }}"
-          grep -n '^ *PACKAGES:' .github/workflows/main.yml
       - name: Build packages
         uses: sbwml/openwrt-gh-action-sdk@go1.25
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.sdk }}
           FEEDNAME: packages_ci
           PACKAGES: luci-app-lucky
-          NO_REFRESH_CHECK: true
 
       - name: Prepare artifacts
         env:
