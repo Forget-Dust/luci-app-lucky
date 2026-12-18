@@ -81,8 +81,9 @@ function renderStatus(info, webport, safe_url) {
     let buttons = '';
     if (isRunning) {
         let url = String.format('http://%s:%s/', window.location.hostname, webport);
-        if (safe_url.trim() !== '')
-            url += safe_url.trim().replace(/^\/+|\/+$/g, '') + '/';
+        const safe = safe_url.trim();
+        if (safe !== '')
+            url += safe.replace(/^\/+|\/+$/g, '') + '/';
         buttons += String.format(
             '<input class="cbi-button cbi-button-reload" type="button" value="%s" onclick="window.open(\'%s\')">',
             _('Open Web Interface'), url
@@ -108,7 +109,7 @@ function renderStats(st) {
     let cpu = '-';
     if (st.cpu_total > 0) {
         if (lastTicks && st.cpu_total > lastTicks.total) {
-            let dt = st.cpu_total - lastTicks.total;
+            const dt = st.cpu_total - lastTicks.total;
             cpu = ((dt - (st.cpu_idle - lastTicks.idle)) / dt * 100).toFixed(1) + '%';
         }
         lastTicks = { total: st.cpu_total, idle: st.cpu_idle };
@@ -123,13 +124,13 @@ function renderStats(st) {
 function refreshStatus() {
     return Promise.all([
         checkProcess(), L.resolveDefault(getStats(), {})
-    ]).then(function(res) {
+    ]).then(function([info, st]) {
         const el = document.getElementById('service_status');
         if (el)
-            el.innerHTML = renderStatus(res[0],
+            el.innerHTML = renderStatus(info,
                 uci.get('lucky', 'lucky', 'port') || '16601',
                 uci.get('lucky', 'lucky', 'safe') || '');
-        renderStats(res[1]);
+        renderStats(st);
     }).catch(function(err) {
         console.error('Poll error:', err);
     });
@@ -142,7 +143,7 @@ const lineStyle = '1px solid #eef1f4';
 const statRowStyle = 'display:grid;grid-template-columns:110px repeat(3,1fr);box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
 const statCellStyle = 'display:flex;align-items:center;gap:' + rowPad + ';padding:' + rowPad + ';min-width:0';
 const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
-const labelStyle = 'font-size:11px;color:#8a97a3;flex:none;min-width:5.2em;text-align:justify;text-align-last:justify';
+const labelStyle = 'font-size:11px;color:#8a97a3;flex:none;min-width:5.2em';
 
 function value() {
     return E('div', { 'style': 'font-size:15px;font-weight:600;color:#243746' }, '-');
@@ -152,7 +153,7 @@ function statRow(group, labels, vals, top) {
     return E('div', { 'style': statRowStyle + (top ? ';border-top:' + lineStyle : '') },
         [E('div', { 'style': groupCellStyle }, group)].concat(
             labels.map((l, i) => E('div', { 'style': statCellStyle },
-                [E('span', { 'style': labelStyle }, l), vals[i]]))));
+                [E('span', { 'style': labelStyle + ';text-align:' + (i ? 'right' : 'left') }, l), vals[i]]))));
 }
 
 function layoutBasic(node) {
@@ -162,16 +163,25 @@ function layoutBasic(node) {
     box.style.gridTemplateColumns = '1fr 1fr';
     box.style.gap = '0 ' + secPad;
     box.style.padding = secPad;
+    const slots = [['enabled', 1, 1], ['allowwan', 1, 2],
+                   ['port', 2, 1], ['configdir', 2, 2],
+                   ['safe', 3, 1], ['_newpassword', 3, 2]];
     for (const el of box.children) {
         el.style.minWidth = '0';
         el.style.margin = '0';
         el.style.padding = rowPad;
+        el.style.columnGap = rowPad;
         el.style.boxSizing = 'border-box';
         el.style.minHeight = rowH;
         const label = el.querySelector('.cbi-value-title');
         if (label) {
             label.style.width = 'auto';
-            label.style.minWidth = '110px';
+            label.style.minWidth = '91px';
+        }
+        const slot = slots.find(x => el.id === 'cbi-lucky-lucky-' + x[0]);
+        if (slot) {
+            el.style.gridRow = slot[1];
+            el.style.gridColumn = slot[2];
         }
         const desc = el.querySelector('.cbi-value-description');
         if (desc) {
@@ -179,21 +189,12 @@ function layoutBasic(node) {
             field.style.display = 'flex';
             field.style.alignItems = 'center';
             field.style.flexWrap = 'wrap';
-            field.style.gap = '12px';
+            field.style.gap = rowPad;
             desc.style.margin = '0';
             desc.style.flex = '1 1 auto';
             desc.style.minWidth = '0';
         }
     }
-    [['enabled', 1, 1], ['allowwan', 1, 2],
-     ['port', 2, 1], ['configdir', 2, 2],
-     ['safe', 3, 1], ['_newpassword', 3, 2]].forEach(function(x) {
-        const el = node.querySelector('#cbi-lucky-lucky-' + x[0]);
-        if (el) {
-            el.style.gridRow = x[1];
-            el.style.gridColumn = x[2];
-        }
-    });
 }
 
 function hoist(node, n) {
@@ -243,8 +244,8 @@ return view.extend({
             poll.add(refreshStatus, 5);
             statNodes = { cpu: value(), mem: value(), disk: value(), lucky: value(), sys: value() };
             const bar = E('div', { 'class': 'cbi-section', 'style': 'padding:' + secPad }, [
-                E('h3', {}, _('Service Status')),
-                E('div', { id: 'service_status' }, E('p', {}, _('Collecting data...'))),
+                E('h3', { 'style': 'padding-left:' + rowPad }, _('Service Status')),
+                E('div', { id: 'service_status', 'style': 'padding-left:' + rowPad }, E('p', {}, _('Collecting data...'))),
                 statRow(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')],
                     [statNodes.cpu, statNodes.mem, statNodes.disk], true),
                 statRow(_('Uptime'), ['系统运行', 'Lucky 运行'], [statNodes.sys, statNodes.lucky])
