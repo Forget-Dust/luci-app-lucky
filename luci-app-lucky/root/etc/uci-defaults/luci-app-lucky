@@ -12,6 +12,6 @@ EOF
 rm -rf /tmp/luci-*
 
 /etc/init.d/lucky enable
-/etc/init.d/lucky start
+/etc/init.d/lucky restart
 
 exit 0

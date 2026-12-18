@@ -25,7 +25,7 @@ const zh = {
     'SUCCESS:': '执行完成：',
     'ResetUser': '重置用户密码',
     'Reset account and password to initial values': '重置帐号和密码为初始值',
-    'Set an installation access path, eg:admin': '设置一个安装访问路径，如:admin',
+    'Set an installation access path, eg:admin': '设置一个安装访问路径，如：admin',
     'Version': '版本',
     'Type': '类型',
     'Arch': '架构',

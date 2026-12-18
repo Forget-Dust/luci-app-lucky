@@ -51,6 +51,19 @@ define Package/lucky/install
 	printf '%s\n' '$(LUCKY_VARIANT)' > $(1)/usr/share/lucky/variant
 endef
 
+define Package/luci-app-lucky/postinst
+[ -n "$${IPKG_INSTROOT}" ] || {
+	rm -f /tmp/luci-indexcache.*
+	rm -rf /tmp/luci-modulecache/
+	/etc/init.d/rpcd reload 2>/dev/null
+	[ -f /etc/uci-defaults/luci-app-lucky-sync ] && {
+		/etc/uci-defaults/luci-app-lucky-sync
+		rm -f /etc/uci-defaults/luci-app-lucky-sync
+	}
+	exit 0
+}
+endef
+
 include $(TOPDIR)/feeds/luci/luci.mk
 
 $(eval $(call BuildPackage,lucky))
