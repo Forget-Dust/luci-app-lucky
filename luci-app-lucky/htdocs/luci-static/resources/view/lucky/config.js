@@ -137,9 +137,11 @@ function refreshStatus() {
 
 const secPad = '24px';
 const rowPad = '8px';
-const rowH = '46px';
+const rowH = '52px';
+const colW = '110px';
+const headStyle = 'padding:0 0 0 ' + rowPad + ';margin:0 0 ' + rowPad;
 const lineStyle = '1px solid #eef1f4';
-const statRowStyle = 'display:grid;grid-template-columns:110px repeat(3,1fr);box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
+const statRowStyle = 'display:grid;grid-template-columns:' + colW + ' repeat(3,1fr);box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
 const statCellStyle = 'display:flex;align-items:center;gap:' + rowPad + ';padding:' + rowPad + ';min-width:0';
 const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
 const labelStyle = 'font-size:11px;color:#8a97a3;flex:none;min-width:5.2em';
@@ -156,16 +158,27 @@ function statRow(group, labels, vals, top) {
 }
 
 function layoutBasic(node) {
-    const box = node.querySelector('#cbi-lucky-lucky');
-    if (!box) return;
+    const row = node.querySelector('#cbi-lucky-lucky-_newpassword');
+    if (!row) return;
+    const box = row.parentNode;
+    const sec = box.parentNode;
+    if (sec.classList.contains('cbi-section')) {
+        sec.style.padding = secPad;
+        const h3 = sec.querySelector('h3');
+        if (h3) h3.style.cssText = headStyle;
+    }
     box.style.display = 'grid';
     box.style.gridTemplateColumns = '1fr 1fr';
     box.style.gap = '0 ' + secPad;
-    box.style.padding = secPad;
+    box.style.padding = '0';
+    box.style.margin = '0';
     const slots = [['enabled', 1, 1], ['allowwan', 1, 2],
                    ['port', 2, 1], ['configdir', 2, 2],
                    ['safe', 3, 1], ['_newpassword', 3, 2]];
     for (const el of box.children) {
+        el.style.display = 'flex';
+        el.style.alignItems = 'center';
+        el.style.gap = rowPad;
         el.style.minWidth = '0';
         el.style.margin = '0';
         el.style.padding = rowPad;
@@ -173,9 +186,20 @@ function layoutBasic(node) {
         el.style.minHeight = rowH;
         const label = el.querySelector('.cbi-value-title');
         if (label) {
-            label.style.width = 'auto';
-            label.style.minWidth = '110px';
+            label.style.flex = '0 0 ' + colW;
+            label.style.minWidth = '0';
+            label.style.padding = '0';
             label.style.textAlign = 'left';
+        }
+        const field = el.querySelector('.cbi-value-field');
+        if (field) {
+            field.style.flex = '1 1 auto';
+            field.style.minWidth = '0';
+            field.style.margin = '0';
+            field.style.display = 'flex';
+            field.style.alignItems = 'center';
+            field.style.flexWrap = 'wrap';
+            field.style.gap = rowPad;
         }
         const slot = slots.find(x => el.id === 'cbi-lucky-lucky-' + x[0]);
         if (slot) {
@@ -184,11 +208,6 @@ function layoutBasic(node) {
         }
         const desc = el.querySelector('.cbi-value-description');
         if (desc) {
-            const field = desc.parentNode;
-            field.style.display = 'flex';
-            field.style.alignItems = 'center';
-            field.style.flexWrap = 'wrap';
-            field.style.gap = '12px';
             desc.style.margin = '0';
             desc.style.flex = '1 1 auto';
             desc.style.minWidth = '0';
@@ -204,8 +223,6 @@ function hoist(node, n) {
         if (n > 0) setTimeout(() => hoist(node, n - 1), 100);
         return;
     }
-    row.style.display = 'flex';
-    row.style.alignItems = 'center';
     actions.style.marginLeft = 'auto';
     actions.style.marginRight = '-' + rowPad;
     actions.style.textAlign = 'right';
@@ -243,7 +260,7 @@ return view.extend({
             poll.add(refreshStatus, 5);
             statNodes = { cpu: value(), mem: value(), disk: value(), lucky: value(), sys: value() };
             const bar = E('div', { 'class': 'cbi-section', 'style': 'padding:' + secPad }, [
-                E('h3', { 'style': 'padding-left:' + rowPad }, _('Service Status')),
+                E('h3', { 'style': headStyle }, _('Service Status')),
                 E('div', { id: 'service_status', 'style': 'padding-left:' + rowPad }, E('p', {}, _('Collecting data...'))),
                 statRow(_('Resource Usage'), [_('CPU usage'), _('Memory'), _('Disk')],
                     [statNodes.cpu, statNodes.mem, statNodes.disk], true),
