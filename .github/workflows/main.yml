@@ -131,6 +131,8 @@ jobs:
             -e "s|^LUCKY_VARIANT?=.*|LUCKY_VARIANT:=$CORE_VARIANT|" \
             "$f"
           grep -n '^LUCKY_' "$f"
+          echo "::notice::workflow commit ${{ github.sha }}"
+          grep -n '^ *PACKAGES:' .github/workflows/main.yml
       - name: Build packages
         uses: sbwml/openwrt-gh-action-sdk@go1.25
         env:
