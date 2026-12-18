@@ -61,7 +61,7 @@ function fmtUptime(s) {
     const p = [];
     if (d) p.push(d + 'd');
     if (h) p.push(h + 'h');
-    if (!d && !h) p.push(m + 'm');
+    if (!p.length) p.push(m + 'm');
     return p.join(' ');
 }
 
@@ -151,9 +151,9 @@ function value() {
 
 function statRow(group, labels, vals, top) {
     return E('div', { 'style': statRowStyle + (top ? ';border-top:' + lineStyle : '') },
-        [E('div', { 'style': groupCellStyle }, group)].concat(
-            labels.map((l, i) => E('div', { 'style': statCellStyle },
-                [E('span', { 'style': labelStyle + ';text-align:' + (i ? 'right' : 'left') }, l), vals[i]]))));
+        [E('div', { 'style': groupCellStyle }, group),
+         ...labels.map((l, i) => E('div', { 'style': statCellStyle },
+             [E('span', { 'style': labelStyle + ';text-align:' + (i ? 'right' : 'left') }, l), vals[i]]))]);
 }
 
 function layoutBasic(node) {
