@@ -5,8 +5,9 @@ import { access, popen, readfile, stat } from 'fs';
 
 function exec(c) {
 	let p = popen(c, 'r');
-	let o = p ? p.read('all') : '';
-	if (p) p.close();
+	if (!p) return '';
+	let o = p.read('all');
+	p.close();
 	return trim(o ?? '');
 }
 

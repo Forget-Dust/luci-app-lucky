@@ -163,9 +163,9 @@ jobs:
           done
           for f in "$d"/lucky[_-]*."$ext"; do
             [ -e "$f" ] || continue
-            case "$(basename "$f")" in
+            case "${f##*/}" in
               *"${{ matrix.version }}"*) ;;
-              *) echo "::error::core package $(basename "$f") is not version ${{ matrix.version }}"; exit 1 ;;
+              *) echo "::error::core package ${f##*/} is not version ${{ matrix.version }}"; exit 1 ;;
             esac
             [ "$f" = "$d/lucky_${core}.${ext}" ] || mv "$f" "$d/lucky_${core}.${ext}"
           done
@@ -196,8 +196,13 @@ jobs:
         run: |
           for d in dist/V${{ matrix.version }}_*; do
             [ -d "$d" ] || continue
-            name=$(basename "$d")
-            zip -j -q "${name}.zip" "$d"/*
+            key=${d##*/}
+            key=${key%_ipk}
+            key=${key%_apk}
+            for f in "$d"/*; do
+              [ -e "$f" ] || continue
+              zip -j -q "${key}.zip" "$f"
+            done
           done
       - name: Upload to release
         if: ${{ hashFiles(format('V{0}_*.zip', matrix.version)) != '' }}
