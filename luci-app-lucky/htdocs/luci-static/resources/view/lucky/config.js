@@ -222,7 +222,7 @@ return view.extend({
     },
 
     render: function() {
-        let m, s, o;
+        let s, o;
         const handleAction = function(ev) {
             const action = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-action') : null;
             if (action !== 'restart' && action !== 'stop')
@@ -233,7 +233,7 @@ return view.extend({
                 .then(refreshStatus);
         };
 
-        m = new form.Map('lucky', 'Lucky',
+        const m = new form.Map('lucky', 'Lucky',
             _('ipv4/ipv6 portforward,ddns,reverseproxy proxy,wake on lan,IOT and more,Default username and password 666'));
 
         s = m.section(form.TypedSection);
