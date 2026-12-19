@@ -99,8 +99,9 @@ function renderStatus(info, webport, safe_url) {
         _('Stop'), isRunning ? '' : ' disabled'
     );
     return String.format(
-        '<div style="display:flex;align-items:center;justify-content:space-between">' +
-        '<span>%s</span><span style="display:inline-flex;gap:8px">%s</span></div>',
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap">' +
+        '<span style="min-width:0;overflow:hidden;flex:1 1 auto">%s</span>' +
+        '<span style="display:inline-flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">%s</span></div>',
         html, buttons);
 }
 
@@ -139,13 +140,13 @@ function refreshStatus() {
 const secPad = '24px';
 const rowPad = '8px';
 const rowH = '52px';
-const colW = '110px';
+const colW = 'clamp(56px,8vw,110px)';
 const headStyle = 'padding:0 0 0 ' + rowPad + ';margin:0 0 ' + rowPad;
 const lineStyle = '1px solid #eef1f4';
-const statRowStyle = 'display:grid;grid-template-columns:' + colW + ' repeat(3,1fr);box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
-const statCellStyle = 'display:flex;align-items:center;gap:' + rowPad + ';padding:' + rowPad + ';min-width:0';
-const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
-const labelStyle = 'font-size:11px;color:#8a97a3;flex:none;min-width:5.2em';
+const statRowStyle = 'display:grid;grid-template-columns:' + colW + ' repeat(auto-fit,minmax(min(140px,100%),1fr));box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
+const statCellStyle = 'display:flex;align-items:center;gap:' + rowPad + ';flex-wrap:wrap;padding:' + rowPad + ';min-width:0';
+const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600;grid-row:1/span 99;align-items:flex-start';
+const labelStyle = 'font-size:11px;color:#8a97a3;flex:0 1 5.2em;min-width:0';
 
 function value() {
     return E('div', { 'style': 'font-size:15px;font-weight:600;color:#243746' }, '-');
@@ -168,8 +169,8 @@ function layoutBasic(node) {
         const h3 = sec.querySelector('h3');
         if (h3) h3.style.cssText = headStyle;
     }
-    box.style.display = 'grid';
-    box.style.gridTemplateColumns = '1fr 1fr';
+    box.style.display = 'flex';
+    box.style.flexWrap = 'wrap';
     box.style.gap = '0 ' + secPad;
     box.style.padding = '0';
     box.style.margin = '0';
@@ -179,16 +180,22 @@ function layoutBasic(node) {
     for (const el of box.children) {
         el.style.display = 'flex';
         el.style.alignItems = 'center';
+        el.style.flexWrap = 'wrap';
         el.style.gap = rowPad;
-        el.style.minWidth = '0';
+        el.style.flex = '1 1 calc(50% - 12px)';
+        el.style.minWidth = 'min(100%,320px)';
         el.style.margin = '0';
         el.style.padding = rowPad;
         el.style.boxSizing = 'border-box';
         el.style.minHeight = rowH;
         const label = el.querySelector('.cbi-value-title');
         if (label) {
-            label.style.flex = '0 0 ' + colW;
+            label.style.flex = '0 1 ' + colW;
             label.style.minWidth = '0';
+            for (const inp of el.querySelectorAll('input')) {
+                inp.style.minWidth = '0';
+                inp.style.maxWidth = '100%';
+            }
             label.style.padding = '0';
             label.style.textAlign = 'left';
         }
@@ -209,10 +216,7 @@ function layoutBasic(node) {
             }
         }
         const slot = slots.find(x => el.id === 'cbi-lucky-lucky-' + x[0]);
-        if (slot) {
-            el.style.gridRow = slot[1];
-            el.style.gridColumn = slot[2];
-        }
+        if (slot) el.style.order = (slot[1] - 1) * 2 + slot[2];
     }
 }
 
@@ -224,6 +228,7 @@ function hoist(node, n) {
         if (n > 0) setTimeout(() => hoist(node, n - 1), 100);
         return;
     }
+    actions.style.flex = '0 1 auto';
     actions.style.marginLeft = 'auto';
     actions.style.marginRight = '-' + rowPad;
     actions.style.textAlign = 'right';
@@ -258,21 +263,6 @@ return view.extend({
 
         s = m.section(form.TypedSection);
         s.render = function() {
-            if (!document.getElementById('lucky-mobile'))
-                document.head.appendChild(E('style', { id: 'lucky-mobile' }, [
-                    '@media (max-width:700px){',
-                    '#service_status>div{flex-wrap:wrap}',
-                    '#service_status>div>span:first-child{flex:0 0 100%}',
-                    '#service_status>div>span:last-child{margin-left:auto;flex-wrap:wrap}',
-                    '#service_status~div{display:flex!important;flex-wrap:wrap}',
-                    '#service_status~div>*{box-sizing:border-box}',
-                    '#service_status~div>div:first-child{flex:0 0 100%!important}',
-                    '#service_status~div>div:not(:first-child){flex:1 1 45%!important}',
-                    '#cbi-lucky-lucky{display:flex!important;flex-direction:column}',
-                    '#cbi-lucky-lucky input{max-width:100%;min-width:0}',
-                    '#cbi-lucky-lucky .cbi-value-description{flex:0 0 100%!important}',
-                    '}'
-                ].join('')));
             poll.add(refreshStatus, 5);
             statNodes = { cpu: value(), mem: value(), disk: value(), lucky: value(), sys: value() };
             const bar = E('div', { 'class': 'cbi-section', 'style': 'padding:' + secPad }, [
