@@ -258,6 +258,21 @@ return view.extend({
 
         s = m.section(form.TypedSection);
         s.render = function() {
+            if (!document.getElementById('lucky-mobile'))
+                document.head.appendChild(E('style', { id: 'lucky-mobile' }, [
+                    '@media (max-width:700px){',
+                    '#service_status>div{flex-wrap:wrap}',
+                    '#service_status>div>span:first-child{flex:0 0 100%}',
+                    '#service_status>div>span:last-child{margin-left:auto;flex-wrap:wrap}',
+                    '#service_status~div{display:flex!important;flex-wrap:wrap}',
+                    '#service_status~div>*{box-sizing:border-box}',
+                    '#service_status~div>div:first-child{flex:0 0 100%!important}',
+                    '#service_status~div>div:not(:first-child){flex:1 1 45%!important}',
+                    '#cbi-lucky-lucky{display:flex!important;flex-direction:column}',
+                    '#cbi-lucky-lucky input{max-width:100%;min-width:0}',
+                    '#cbi-lucky-lucky .cbi-value-description{flex:0 0 100%!important}',
+                    '}'
+                ].join('')));
             poll.add(refreshStatus, 5);
             statNodes = { cpu: value(), mem: value(), disk: value(), lucky: value(), sys: value() };
             const bar = E('div', { 'class': 'cbi-section', 'style': 'padding:' + secPad }, [
