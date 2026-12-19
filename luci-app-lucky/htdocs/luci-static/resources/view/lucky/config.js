@@ -99,8 +99,8 @@ function renderStatus(info, webport, safe_url) {
         _('Stop'), isRunning ? '' : ' disabled'
     );
     return String.format(
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap">' +
-        '<span style="min-width:0;overflow:hidden;flex:1 1 auto">%s</span>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0">' +
+        '<span style="min-width:0;overflow:hidden">%s</span>' +
         '<span style="display:inline-flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">%s</span></div>',
         html, buttons);
 }
@@ -143,9 +143,9 @@ const rowH = '52px';
 const colW = 'clamp(56px,8vw,110px)';
 const headStyle = 'padding:0 0 0 ' + rowPad + ';margin:0 0 ' + rowPad;
 const lineStyle = '1px solid #eef1f4';
-const statRowStyle = 'display:grid;grid-template-columns:' + colW + ' repeat(auto-fit,minmax(min(140px,100%),1fr));box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
+const statRowStyle = 'display:grid;grid-template-columns:' + colW + ' repeat(3,minmax(0,1fr));box-sizing:border-box;min-height:' + rowH + ';border-bottom:' + lineStyle;
 const statCellStyle = 'display:flex;align-items:center;gap:' + rowPad + ';flex-wrap:wrap;padding:' + rowPad + ';min-width:0';
-const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600;grid-row:1/span 99;align-items:flex-start';
+const groupCellStyle = statCellStyle + ';font-size:12px;color:#6b7a88;font-weight:600';
 const labelStyle = 'font-size:11px;color:#8a97a3;flex:0 1 5.2em;min-width:0';
 
 function value() {
@@ -169,8 +169,8 @@ function layoutBasic(node) {
         const h3 = sec.querySelector('h3');
         if (h3) h3.style.cssText = headStyle;
     }
-    box.style.display = 'flex';
-    box.style.flexWrap = 'wrap';
+    box.style.display = 'grid';
+    box.style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,1fr)';
     box.style.gap = '0 ' + secPad;
     box.style.padding = '0';
     box.style.margin = '0';
@@ -182,8 +182,6 @@ function layoutBasic(node) {
         el.style.alignItems = 'center';
         el.style.flexWrap = 'wrap';
         el.style.gap = rowPad;
-        el.style.flex = '1 1 calc(50% - 12px)';
-        el.style.minWidth = 'min(100%,320px)';
         el.style.margin = '0';
         el.style.padding = rowPad;
         el.style.boxSizing = 'border-box';
@@ -216,7 +214,10 @@ function layoutBasic(node) {
             }
         }
         const slot = slots.find(x => el.id === 'cbi-lucky-lucky-' + x[0]);
-        if (slot) el.style.order = (slot[1] - 1) * 2 + slot[2];
+        if (slot) {
+            el.style.gridRow = slot[1];
+            el.style.gridColumn = slot[2];
+        }
     }
 }
 
