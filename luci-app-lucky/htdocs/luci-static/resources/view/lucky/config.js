@@ -164,6 +164,13 @@ function layoutBasic(node) {
     if (!row) return;
     const box = row.parentNode;
     const sec = box.parentNode;
+    if (!document.getElementById('lucky-basic-mobile'))
+        document.head.appendChild(E('style', { id: 'lucky-basic-mobile' },
+            '@media (max-width:700px){' +
+            '#cbi-lucky-lucky:not(.cbi-section){grid-template-columns:minmax(0,1fr)!important}' +
+            '#cbi-lucky-lucky:not(.cbi-section)>.cbi-value{grid-row:auto!important;grid-column:auto!important}' +
+            '#cbi-lucky-lucky:not(.cbi-section) .cbi-value-title{white-space:nowrap;flex:0 0 auto!important}' +
+            '}'));
     if (sec.classList.contains('cbi-section')) {
         sec.style.padding = secPad;
         const h3 = sec.querySelector('h3');
